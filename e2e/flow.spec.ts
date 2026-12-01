@@ -31,7 +31,13 @@ async function getMetar(page: Page) {
 }
 /** Confirms the takeoff and landing conditions as they stand, as a pilot taps the chosen one. */
 async function confirmSurfaces(page: Page) {
-	for (const phase of ['takeoff', 'landing']) await page.locator(`[id="w-condition:${phase}"]`).getByRole('radio', { checked: true }).click();
+	for (const phase of ['takeoff', 'landing']) {
+		const chosen = page.locator(`[id="w-condition:${phase}"]`).getByRole('radio', { checked: true });
+		const name = await chosen.getAttribute('aria-label') ?? await chosen.innerText();
+		await chosen.click();
+		// Tapping the chosen one confirms it and leaves it chosen.
+		await expect(page.locator(`[id="w-condition:${phase}"]`).getByRole('radio', { name, exact: true })).toBeChecked();
+	}
 }
 async function type(page: Page, id: string, value: string) {
 	await page.locator(`[id="f-${id}"]`).click();
@@ -84,7 +90,7 @@ test('full flow: confirm, block on a limit, next flight, and keep it after a rel
 	await stepButton(page, '1 · Load').click();
 	await type(page, 'load:rear', '101');
 	await expect(summary(page).getByRole('button')).toHaveText('1 limit over');
-	await page.getByRole('button', { name: 'None' }).nth(2).click();
+	await page.locator('[id="w-load:rear"]').getByRole('button', { name: 'Empty' }).click();
 	await expect(summary(page).getByRole('button')).toHaveText('All checked');
 
 	await newCalculation(page, 'Next flight');

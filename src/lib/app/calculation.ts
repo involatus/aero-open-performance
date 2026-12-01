@@ -6,6 +6,7 @@ import type { Aircraft, CalculationInput, Condition, Performance, PowerSetting, 
 import { magneticHeading, runwayNumber, surfaceKind, type Airfield, type RunwayEnd } from '../airfield/airfields.ts';
 import type { Calculation as Results } from '../engine/index.ts';
 import { M_PER_FT } from '../engine/units.ts';
+import { stationKind } from './my-values.ts';
 import { toMagnetic } from '../weather/variation.ts';
 import { VARIABLE_WIND, windComponents } from '../engine/wind.ts';
 import { parseMetar } from '../weather/metar.ts';
@@ -207,11 +208,12 @@ function timeSlider(a: Aircraft): Field['slider'] {
 	const full = a.tanks.reduce((sum, t) => sum + t.capacity, 0);
 	const hours = flows.length ? full / Math.min(...flows) : 4;
 	const max = Math.min(24, Math.max(1, Math.ceil(hours * 4) / 4));
-	const every = max > 8 ? 2 : 1;
 	const snaps = Array.from({ length: Math.floor(max * 4) + 1 }, (_, i) => i / 4);
-	const marks = Array.from({ length: Math.floor(max / every) + 1 }, (_, i) => i * every).map((h) => ({ value: h, label: `${h}`, spoken: `${h} hours` }));
-	return { max, step: 0.05, snaps, zone: 0.04, marks };
+	// The common flight times are buttons instead of marks: half and three quarter hours would crowd the track.
+	return { max, step: 0.05, snaps, zone: 0.04, marks: [] };
 }
+/** Typical flight times for a light aircraft, up to how long the tanks last. */
+const FLIGHT_TIMES = [0.5, 0.75, 1, 1.5, 2, 3];
 
 export function fieldsFor(a: Aircraft, calc: Pick<Calculation, 'elevationUnit'> & Partial<Pick<Calculation, 'values' | 'landingElsewhere' | 'weather' | 'landingWeather' | 'sources' | 'status' | 'airfield' | 'landingAirfield'>>): Field[][] {
 	const mass = a.units.mass, step = massStep(mass), maxMass = a.massLimits.maxTakeoff.value;
@@ -219,7 +221,9 @@ export function fieldsFor(a: Aircraft, calc: Pick<Calculation, 'elevationUnit'> 
 	const meta = (...parts: (string | false | undefined)[]) => parts.filter(Boolean).join(' · ') || undefined;
 	const load: Field[] = a.stations.map((s) => ({
 		key: `load:${s.id}`, label: s.label, unit: mass, decimals: true, negative: false,
-		range: [0, s.maxMass ? s.maxMass * 3 : maxMass], quick: [`-${step}`, `+${step}`, 'None'], required: false,
+		range: [0, s.maxMass ? s.maxMass * 3 : maxMass], required: false,
+		// A person's mass is typed, not stepped to; baggage is often estimated in steps.
+		quick: stationKind(s) === 'item' ? [`-${step}`, `+${step}`, 'None'] : ['Empty'],
 		// A station with seat stops has no single arm, so only its limit is shown.
 		meta: meta(s.arm !== undefined && !s.positions && arm(s.arm), s.maxMass !== undefined && `max ${s.maxMass}`)
 	}));
@@ -232,7 +236,7 @@ export function fieldsFor(a: Aircraft, calc: Pick<Calculation, 'elevationUnit'> 
 		slider: tankSlider(t.capacity, volume)
 	}));
 	fuel.push(
-		{ key: 'time', label: 'Flight time to landing', unit: 'h', decimals: true, negative: false, range: [0, 24], quick: [], required: true, slider: timeSlider(a) },
+		{ key: 'time', label: 'Flight time to landing', unit: 'h', decimals: true, negative: false, range: [0, 24], quick: FLIGHT_TIMES.filter((h) => h <= timeSlider(a)!.max).map((h) => `=${h}`), required: true, slider: timeSlider(a) },
 		{ key: 'flow', label: 'Fuel flow', unit: `${volume}/h`, decimals: true, negative: false, range: [0, 500], quick: [], required: true }
 	);
 	const elevMax = calc.elevationUnit === 'm' ? 6000 : 20000;
@@ -616,12 +620,23 @@ export function nextFlight(a: Aircraft, calc: Calculation, results: Results, id:
 	return n;
 }
 
-/** Tab name: registration, departure identifier once known, and date. Identical names get a number. */
+/**
+ * The airfield as its code: an airfield from the list is written "LSZK Speck-Fehraltorf", so the code is the first
+ * word. A name the pilot typed stays as it is.
+ */
+export function airfieldCode(place: string): string {
+	const [first, ...rest] = place.trim().split(/\s+/);
+	return rest.length && /^(?=.*[A-Z])[A-Z0-9-]{3,8}$/.test(first) ? first : place.trim();
+}
+
+/** Tab name: registration, the airfield codes once known ("LSZK", or "LSZK-LSZH" when landing elsewhere), and date. Identical names get a number. */
 export function tabLabels(calcs: Calculation[]): string[] {
 	const base = calcs.map((c) => {
 		const date = new Date(c.created).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-		const place = c.values.place?.trim();
-		return `${c.aircraft}${place ? ` ${place}` : ''}, ${date}`;
+		const code = (text: string | undefined) => (text?.trim() ? airfieldCode(text) : '');
+		const from = code(c.values.place), to = c.landingElsewhere ? code(c.values['land:place']) : '';
+		const route = to ? `${from || '?'}-${to}` : from;
+		return `${c.aircraft}${route ? ` ${route}` : ''}, ${date}`;
 	});
 	const seen: Record<string, number> = {};
 	return base.map((b) => {
@@ -653,7 +668,7 @@ export function applyKey(field: Pick<Field, 'decimals' | 'negative'>, current: s
 export function applyQuick(field: Field, current: string | undefined, op: string): string {
 	if (op.startsWith('=')) return op.slice(1);
 	if (op === VARIABLE_WIND) return VARIABLE_WIND;
-	if (op === 'None') return '0';
+	if (op === 'None' || op === 'Empty') return '0';
 	// Rounded down, so Full never lands just above a converted capacity such as 113.56235352.
 	if (op === 'Full') return String(Math.floor(field.capacity! * 10) / 10);
 	const n = (parse(current) ?? 0) + Number(op);

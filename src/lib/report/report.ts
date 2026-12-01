@@ -8,7 +8,7 @@ import type { PerformanceResult } from '../engine/performance.ts';
 import { ignoresEnteredTailwind } from '../engine/wind.ts';
 import type { DistanceText } from '../app/presentation.ts';
 import { limitText } from '../engine/mass-balance.ts';
-import { baseKey, canReport, chosenPowerSetting, conditionSource, degrees, fieldsFor, magneticWind, notesFor, placeOfKey, runwayAt, runwayText, isVariableWind, keyAt, toInput, type Calculation, type Phase, type Place, weatherAt, windChoiceAt } from '../app/calculation.ts';
+import { airfieldCode, baseKey, canReport, chosenPowerSetting, conditionSource, degrees, fieldsFor, magneticWind, notesFor, placeOfKey, runwayAt, runwayText, isVariableWind, keyAt, toInput, type Calculation, type Phase, type Place, weatherAt, windChoiceAt } from '../app/calculation.ts';
 import { altitudeText, distanceText, landingConditions, sourceText, utcText, valueSource, limitBadge, massBalanceRows, windChoiceText, windText, workingRows, type WorkingRow } from '../app/presentation.ts';
 import { lookupView, type LookupView } from '../app/lookup-grid.ts';
 import { MARK_SVG_ROUNDED } from '../brand.ts';
@@ -101,15 +101,6 @@ export function fingerprint(a: Aircraft, calc: Calculation): string {
  * Outlook turns every line break into a paragraph, so there are no blank lines.
  * The recipient can't be set by sharing, so the Operator's address follows, to copy or check against the To field.
  */
-/**
- * The airfield as its code: an airfield from the list is written "LSZK Speck-Fehraltorf", so the code is the first
- * word. A name the pilot typed stays as it is.
- */
-export function airfieldCode(place: string): string {
-	const [first, ...rest] = place.trim().split(/\s+/);
-	return rest.length && /^(?=.*[A-Z])[A-Z0-9-]{3,8}$/.test(first) ? first : place.trim();
-}
-
 /** Starts a new line in the same paragraph. Outlook turns each "\n" into a paragraph of its own. */
 const SAME_PARAGRAPH = '\u2028';
 
