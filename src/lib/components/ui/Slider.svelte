@@ -41,19 +41,22 @@
 		style:--fill={`${pct}%`}
 		oninput={(e) => onchange(snapped(Number(e.currentTarget.value), max, step, snaps, zone))}
 	/>
-	<div class="relative mx-[15px] h-10">
-		{#each marks as m (m.value)}
-			<button
-				type="button"
-				tabindex="-1"
-				aria-label={m.spoken}
-				aria-pressed={at(m.value)}
-				onclick={() => onchange(m.value)}
-				style:left={`${(m.value / max) * 100}%`}
-				class={['absolute top-0 min-h-10 min-w-11 -translate-x-1/2 rounded-lg border px-1.5 text-sm font-semibold', at(m.value) ? 'border-accent bg-accent text-on-accent' : 'border-line-strong bg-surface text-ink']}
-			>{m.label}</button>
-		{/each}
-	</div>
+	{#if marks.length}
+		<div class="relative mx-[15px] h-10">
+			{#each marks as m (m.value)}
+				<button
+					type="button"
+					tabindex="-1"
+					aria-label={m.spoken}
+					aria-pressed={at(m.value)}
+					onclick={() => onchange(m.value)}
+					style:left={`${(m.value / max) * 100}%`}
+					class={['absolute top-0 min-h-10 min-w-11 -translate-x-1/2 rounded-lg border px-1.5 text-sm font-semibold', at(m.value) ? 'border-accent bg-accent text-on-accent' : 'border-line-strong bg-surface text-ink']}
+				>{m.label}</button>
+			{/each}
+		</div>
+	{/if}
+
 </div>
 
 <style>

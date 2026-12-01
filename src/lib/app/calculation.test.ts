@@ -305,6 +305,14 @@ describe('tabs and configurations', () => {
 		a.values.place = 'LSXX';
 		expect(tabLabels([a, b, d])).toEqual(['TEST-KF LSXX, 6 Nov', 'TEST-KF, 6 Nov', 'TEST-KF, 6 Nov (2)']);
 	});
+	it('name a tab by airfield code, and by both when landing elsewhere', () => {
+		const a = newCalculation(kf, 'a', NOW);
+		a.values.place = 'LSZK Speck-Fehraltorf Airfield';
+		expect(tabLabels([a])).toEqual(['TEST-KF LSZK, 6 Nov']);
+		a.landingElsewhere = true;
+		a.values['land:place'] = 'LSZH Zurich Airport';
+		expect(tabLabels([a])).toEqual(['TEST-KF LSZK-LSZH, 6 Nov']);
+	});
 	it('a Configuration with no performance gives no data', () => {
 		const c = ready(dr);
 		changeConfiguration(dr, c, 'skis');
@@ -577,9 +585,9 @@ describe('sliders', () => {
 	it('run flight time up to how long full tanks last at the lowest fuel flow, in quarter hours', () => {
 		// 100 L at 24 L/h: 4.17 h, so 4.25.
 		expect(fuelFields(dr).find((f) => f.key === 'time')!.slider!.max).toBe(4.25);
-		// 40 US gal at 6.3 US gal/h, the GlaStar-style's 55 %: 6.35 h, so 6.5, marked every hour.
-		const time = fuelFields(gl).find((f) => f.key === 'time')!.slider!;
-		expect(time.max).toBe(6.5);
-		expect(time.marks.map((m) => m.value)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+		// 40 US gal at 6.3 US gal/h, the GlaStar-style's 55 %: 6.35 h, so 6.5.
+		const time = fuelFields(gl).find((f) => f.key === 'time')!;
+		expect(time.slider!.max).toBe(6.5);
+		expect(time.quick).toEqual(['=0.5', '=0.75', '=1', '=1.5', '=2', '=3']);
 	});
 });

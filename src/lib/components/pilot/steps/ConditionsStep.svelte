@@ -57,7 +57,7 @@
 			{@const by = conditionChoiceAt(calc, phase)}
 			{@const open = list.length > 1 && !conditionSettled(calc, phase)}
 			{@const runway = runwayFor(calc, phase)}
-			<div id={`w-${conditionItemKey(phase)}`} class={['-m-2 flex scroll-m-4 flex-col gap-1 rounded-xl p-2', open && 'ring-2 ring-amber']}>
+			<div id={`w-${conditionItemKey(phase)}`} class={['-mx-2 flex scroll-m-4 flex-col gap-1 rounded-xl p-2', open && 'ring-2 ring-amber']}>
 				<Segmented inline {label} options={list.map(conditionOption)} minWidth={88} textDetail value={chosen} onchange={(id) => chooseCondition(calc, phase, id)}>
 					{#snippet info()}
 						{#if condition}<strong class="text-ink">{condition.label}.</strong>{/if}

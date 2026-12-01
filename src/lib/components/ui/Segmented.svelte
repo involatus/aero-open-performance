@@ -22,11 +22,10 @@
 
 <div class={['flex min-w-0 gap-x-3 gap-y-1.5', inline ? 'flex-wrap items-center' : 'flex-col']}>
 	<span class={['flex items-center gap-1', inline && 'flex-[0_0_80px]']}><span id={id} class="label-caps">{label}</span>{#if info}<InfoTip label={`About ${label.toLowerCase()}`}>{@render info()}</InfoTip>{/if}</span>
-	<!-- One option is always chosen, so tapping the current one leaves it selected and reports it again, as a confirmation. -->
+	<!-- One option is always chosen. The choice is always read from `value`, so tapping the current one can't clear it on screen; it is reported again, as a confirmation. -->
 	<ToggleGroup.Root
 		type="single"
-		{value}
-		onValueChange={(next) => onchange(next || value)}
+		bind:value={() => value, (next) => onchange(next || value)}
 		aria-labelledby={id}
 		style={`grid-template-columns: repeat(auto-fit, minmax(${minWidth}px, 1fr))`}
 		class={['grid min-w-0 gap-1 rounded-[10px] bg-canvas p-1', inline && 'flex-[1_1_440px]']}

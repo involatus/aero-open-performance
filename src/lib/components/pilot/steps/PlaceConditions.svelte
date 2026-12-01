@@ -221,7 +221,7 @@
 	{#if showRunways && airfieldFound}
 		<div class="flex flex-col gap-1.5">
 			<span class="label-caps" id={idOf('runway-label')}>Runway</span>
-			<ToggleGroup.Root type="single" value={chosenRunway(calc, place)?.designator ?? ''} onValueChange={(d) => { if (d) chooseRunway(d); }} aria-labelledby={idOf('runway-label')} class="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-2">
+			<ToggleGroup.Root type="single" bind:value={() => chosenRunway(calc, place)?.designator ?? '', (d) => { if (d) chooseRunway(d); }} aria-labelledby={idOf('runway-label')} class="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-2">
 				{#each airfieldFound.runways as end (end.designator)}
 					{@const w = runwayWind?.winds.get(end.designator)}
 					{@const into = runwayWind?.intoWind === end.designator}

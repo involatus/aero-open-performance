@@ -3,10 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { validateAircraft } from '../aircraft/validate.ts';
 import type { Aircraft } from '../aircraft/schema.ts';
 import { calculate } from '../engine/index.ts';
-import { applyAirfield, applyRunway, matchConditions, newCalculation, setByPilot, toInput, type Calculation } from '../app/calculation.ts';
+import { airfieldCode, applyAirfield, applyRunway, matchConditions, newCalculation, setByPilot, toInput, type Calculation } from '../app/calculation.ts';
 import { parseAirfields } from '../airfield/airfields.ts';
 import { chartSvg } from './chart.ts';
-import { RESPONSIBILITY, createReportData, deliveryLabel, fingerprint, isExpired, newReportId, airfieldCode, reportDocument, shareText } from './report.ts';
+import { RESPONSIBILITY, createReportData, deliveryLabel, fingerprint, isExpired, newReportId, reportDocument, shareText } from './report.ts';
 
 const load = (name: string): Aircraft => {
 	const r = validateAircraft(JSON.parse(readFileSync(`aircraft-examples/${name}.json`, 'utf8')));

@@ -12,6 +12,7 @@
 	import Fuel from '@lucide/svelte/icons/fuel';
 	import Info from '@lucide/svelte/icons/info';
 	import List from '@lucide/svelte/icons/list';
+	import Pencil from '@lucide/svelte/icons/pencil';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Scale from '@lucide/svelte/icons/scale';
 	import Send from '@lucide/svelte/icons/send';
@@ -34,7 +35,8 @@
 		conditions: CloudSun,
 		send: Send,
 		share: Share,
-		'add-to-home': SquarePlus
+		'add-to-home': SquarePlus,
+		edit: Pencil
 	} as const;
 	export type IconName = keyof typeof ICONS;
 </script>
