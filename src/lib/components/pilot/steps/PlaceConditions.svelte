@@ -235,7 +235,7 @@
 					</ToggleGroup.Item>
 				{/each}
 			</ToggleGroup.Root>
-			{#if runwayWind?.winds.size}<p class="text-[13px] text-muted">Wind from {weather && isFromMetar(calc, k('wdir')) ? `the ${weather.station} METAR` : 'your entry below'}. Use the runway in use: ATIS or the tower may differ.</p>{/if}
+			{#if runwayWind?.winds.size}<p class="text-[13px] text-muted">Wind from {weather && isFromMetar(calc, k('wdir')) ? `the ${weather.station} METAR` : 'your entry below'} <InfoTip label="About the runway wind">Use the runway in use: ATIS or the tower may differ.</InfoTip></p>{/if}
 		</div>
 	{/if}
 	{#if showPlaceFields}

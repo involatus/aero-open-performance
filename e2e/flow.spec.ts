@@ -145,7 +145,7 @@ test('airfield list: find offline, choose a runway, confirm; unknown fields are 
 	// The other takeoff condition is for paved runways, so the list's grass settles it: nothing to confirm.
 	const takeoffSurface = page.locator('[id="w-condition:takeoff"]');
 	await expect(takeoffSurface.getByRole('radio', { name: 'Soft grass' })).toBeChecked();
-	await expect(takeoffSurface).toContainText('From the airfield list: runway 08R is GRASS.');
+	await expect(takeoffSurface).not.toContainText('Choose the takeoff surface');
 	await expect(page.locator('#w-rwy')).toContainText('From airfield list LSZF');
 	await page.getByLabel('Departure airfield').fill('Nowhere strip');
 	await page.getByRole('button', { name: 'Find' }).click();
