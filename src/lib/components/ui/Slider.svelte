@@ -51,7 +51,12 @@
 					aria-pressed={at(m.value)}
 					onclick={() => onchange(m.value)}
 					style:left={`${(m.value / max) * 100}%`}
-					class={['absolute top-0 min-h-10 min-w-11 -translate-x-1/2 rounded-lg border px-1.5 text-sm font-semibold', at(m.value) ? 'border-accent bg-accent text-on-accent' : 'border-line-strong bg-surface text-ink']}
+					class={[
+					'absolute top-0 min-h-10 min-w-11 rounded-lg border px-1.5 text-sm font-semibold',
+					// The end marks line up with the track's ends instead of centring on them, so "Empty" and "Full" stay inside the card.
+					m.value <= 0 ? '-translate-x-[15px]' : m.value >= max ? 'translate-x-[calc(15px-100%)]' : '-translate-x-1/2',
+					at(m.value) ? 'border-accent bg-accent text-on-accent' : 'border-line-strong bg-surface text-ink'
+				]}
 				>{m.label}</button>
 			{/each}
 		</div>

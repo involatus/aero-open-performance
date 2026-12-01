@@ -579,7 +579,7 @@ describe('sliders', () => {
 	const fuelFields = (a: Aircraft) => fieldsFor(a, newCalculation(a, 'x', NOW))[1];
 	it('give each tank the quarter points of its capacity', () => {
 		const front = fuelFields(dr).find((f) => f.key === 'fuel:front')!;
-		expect(front.slider!.marks.map((m) => [m.label, m.value])).toEqual([['Empty', 0], ['¼', 12.5], ['½', 25], ['¾', 37.5], ['Full', 50]]);
+		expect(front.slider!.marks.map((m) => [m.label, m.value])).toEqual([['0', 0], ['¼', 12.5], ['½', 25], ['¾', 37.5], ['Full', 50]]);
 		expect(front.slider!.step).toBe(1);
 	});
 	it('run flight time up to how long full tanks last at the lowest fuel flow, in quarter hours', () => {
