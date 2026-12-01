@@ -2,6 +2,7 @@
 	import { Dialog } from 'bits-ui';
 	import { removeMass, type SavedMass } from '#lib/app/my-values.ts';
 	import Button from '../ui/Button.svelte';
+	import InfoTip from '../ui/InfoTip.svelte';
 
 	/**
 	 * Managing the pilot's saved values: rarely needed, so it lives behind the menu and the "Edit" link
@@ -22,7 +23,7 @@
 			<label class="flex flex-col gap-1.5 text-sm font-semibold">Pilot name, filled into new calculations
 				<input class="min-h-11 rounded-lg border border-line-strong bg-surface px-3 font-normal" autocomplete="name" value={name} onchange={(e) => onname(e.currentTarget.value)} placeholder="First and last name" />
 			</label>
-			<p class="mt-1 text-sm font-semibold">Saved weights <span class="font-normal text-muted">· people on seats, things in baggage areas. Add one with "Remember" under a field.</span></p>
+			<p class="mt-1 text-sm font-semibold">Saved weights <InfoTip label="About saved weights">People on seats and things in baggage areas. Add one with "Remember" under a field.</InfoTip></p>
 			{#if saved.length}
 				<ul class="m-0 flex list-none flex-col p-0">
 					{#each saved as s (s.id)}

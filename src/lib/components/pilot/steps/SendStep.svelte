@@ -8,6 +8,7 @@
 	import Button from '../../ui/Button.svelte';
 	import Card from '../../ui/Card.svelte';
 	import Icon from '../../ui/Icon.svelte';
+	import InfoTip from '../../ui/InfoTip.svelte';
 	import StepHeading from './StepHeading.svelte';
 
 	let {
@@ -109,5 +110,5 @@
 	{#if hasReportAddress}
 		<p class="text-sm">Share PDF copies the club's report address, so you can paste it as the recipient. It is also at the top of the email.</p>
 	{/if}
-	<p class="border-t border-canvas pt-2.5 text-[13px] text-muted">Once created: <strong class="text-ink-2">Share PDF</strong> and <strong class="text-ink-2">Open PDF</strong>. Reports stay on this device under Reports.</p>
+	<p class="border-t border-canvas pt-2.5 text-[13px] text-muted">Reports stay on this device under Reports. <InfoTip label="About reports">Once a report is created, <strong class="text-ink">Share PDF</strong> sends it and <strong class="text-ink">Open PDF</strong> shows it.</InfoTip></p>
 </Card>
