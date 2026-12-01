@@ -191,7 +191,7 @@ function runwayHint(calc: Parameters<typeof runwayAt>[0], place: Place) {
 }
 
 /** The numeric fields of each step, built from the aircraft file. */
-const QUARTERS = [[0, 'Empty', 'Empty'], [0.25, '¼', 'A quarter'], [0.5, '½', 'Half'], [0.75, '¾', 'Three quarters'], [1, 'Full', 'Full']] as const;
+const QUARTERS = [[0, '0', 'Empty'], [0.25, '¼', 'A quarter'], [0.5, '½', 'Half'], [0.75, '¾', 'Three quarters'], [1, 'Full', 'Full']] as const;
 
 /** A tank's slider: free in whole litres or half gallons, pulled onto a quarter point within 2 % of the capacity. */
 function tankSlider(capacity: number, unit: string): Field['slider'] {

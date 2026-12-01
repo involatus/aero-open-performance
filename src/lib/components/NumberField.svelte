@@ -66,7 +66,7 @@
 			inputmode="none"
 			autocomplete="off"
 			value={text}
-			placeholder="Tap to enter"
+			placeholder="Enter"
 			onclick={onopen}
 			onfocus={onopen}
 			aria-invalid={problem || undefined}
