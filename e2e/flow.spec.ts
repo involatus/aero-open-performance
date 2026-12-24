@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 const AIRCRAFT = ['TEST-DR', 'TEST-SR', 'TEST-GL', 'TEST-KF'];
@@ -110,6 +110,17 @@ test('full flow: confirm, block on a limit, next flight, and keep it after a rel
 	await expect(page.getByRole('tab')).toHaveCount(2);
 	await expect(page.getByRole('tab').first()).toContainText('TEST-DR LSXX');
 	expect(errors).toEqual([]);
+});
+
+test('the version shows on the aircraft list and in the More menu, with its commit', async ({ page }) => {
+	const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string };
+	const build = new RegExp(`ersion ${version.replaceAll('.', '\\.')} \\([0-9a-f]{7}\\)`);
+	await page.goto('/');
+	await expect(page.getByText(build)).toBeVisible();
+	await expect(page.getByRole('link', { name: "What's new" })).toHaveAttribute('href', `https://github.com/involatus/aero-open-performance/releases/tag/v${version}`);
+	await page.getByRole('button', { name: 'More' }).click();
+	await expect(page.getByRole('menu').getByText(build)).toBeVisible();
+	if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
 });
 
 test('tabs close with ×, and the start page can check for new data', async ({ page }) => {

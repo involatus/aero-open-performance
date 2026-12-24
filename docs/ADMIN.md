@@ -40,4 +40,4 @@ In **Settings**, add your club's logo: a PNG, JPEG or SVG file of at most 48 KB,
 
 ## Keeping up to date
 
-Your copy doesn't update itself. The admin area shows a notice when a newer version exists. To update, pull the changes into your copy and redeploy. We recommend turning on Dependabot alerts on your copy, because security fixes can be urgent.
+Your copy doesn't update itself. The admin area shows its version at the bottom, and a notice with a link to the release notes when a newer one exists. To update, pull the changes into your copy and redeploy. We recommend turning on Dependabot alerts on your copy, because security fixes can be urgent.

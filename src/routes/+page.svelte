@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { onMount, tick, type Snippet } from 'svelte';
 	import { Tabs } from 'bits-ui';
-	import { version } from '$app/env';
 	import Keypad from '#lib/components/Keypad.svelte';
 	import NumberField from '#lib/components/NumberField.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
@@ -30,7 +29,7 @@
 	import { renderPdf } from '#lib/report/pdf.ts';
 	import { ReportDelivery } from '#lib/report/delivery.ts';
 	import { fingerprint } from '#lib/report/report.ts';
-	import { version as toolVersion } from '../../package.json';
+	import { APP_BUILD } from '#lib/version.ts';
 
 	const app = new AppState();
 	let choosing = $state(false);
@@ -121,7 +120,7 @@
 		reportError = '';
 		try {
 			const report = await app.createReport(
-				{ aircraft, calc: $state.snapshot(calc), results, toolVersion: `${toolVersion}, build ${version}` },
+				{ aircraft, calc: $state.snapshot(calc), results, toolVersion: APP_BUILD },
 				{ random: crypto.getRandomValues(new Uint8Array(4)), render: renderPdf }
 			);
 			await delivery.prepare(report.id);
@@ -154,7 +153,7 @@
 	}
 
 	let dataLine = $derived(`Data Release ${app.data?.index.release ?? '–'} from ${app.data?.index.operator ?? '–'}${app.lastCheck ? `, checked ${utcText(app.lastCheck).slice(0, 10)}` : ''}`);
-	let aircraftLine = $derived(aircraft ? `${aircraft.registration}, ${aircraft.type}, revision ${aircraft.revision} · ${dataLine}. App version ${version}.` : '');
+	let aircraftLine = $derived(aircraft ? `${aircraft.registration}, ${aircraft.type}, revision ${aircraft.revision} · ${dataLine}. App version ${APP_BUILD}.` : '');
 	let leftPerStep = $derived(STEP_NAMES.map((_, i) => todo.filter((t) => t.step === i).length));
 	let overPerStep = $derived(STEP_NAMES.map((_, i) => exceededLimits.filter((l) => stepOfLimit(l.id) === i).length));
 
@@ -262,7 +261,7 @@
 		reportsOpen={showReports}
 		checking={app.checking || app.installing}
 		{isDemo}
-		{version}
+		version={APP_BUILD}
 		{dataLine}
 		operator={app.data?.index.operator ?? ''}
 		logo={app.data?.index.logo}
@@ -313,7 +312,7 @@
 				checking={app.checking}
 				busy={app.checking || app.installing}
 				latest={!app.pending && checkedNow && !app.checking && !app.updateError}
-				{version}
+				version={APP_BUILD}
 				onchoose={startWith}
 				oncancel={() => (choosing = false)}
 				oncheck={checkNow}

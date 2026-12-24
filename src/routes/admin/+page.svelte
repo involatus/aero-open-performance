@@ -31,6 +31,7 @@
 	import { sha256 } from '#lib/data/canonical.ts';
 	import type { Aircraft, CalculationInput, HandCase , Axis } from '#lib/aircraft/schema.ts';
 	import { calculate, runHandCases } from '#lib/engine/index.ts';
+	import { APP_BUILD, APP_VERSION, releaseNotes } from '#lib/version.ts';
 	import { armText, massText, workingRows } from '#lib/app/presentation.ts';
 
 	type Status = AdminStatus;
@@ -594,7 +595,7 @@
 			{#if overview.updateAvailable}
 				<div class="flex flex-wrap items-center gap-3 rounded-xl border border-accent-ring bg-accent-soft px-4 py-3 text-sm" role="status">
 					<Icon name="info" size={18} class="text-accent" />
-					<span class="flex-1">App version <span class="num">{overview.updateAvailable}</span> is available. This copy is on <span class="num">{overview.version}</span> and doesn't update itself. Updates can include security fixes: see <code>docs/ADMIN.md</code>.</span>
+					<span class="flex-1">App version <span class="num">{overview.updateAvailable}</span> is available. This copy is on <span class="num">{overview.version}</span> and doesn't update itself. Updates can include security fixes: see <a href={releaseNotes(overview.updateAvailable)} target="_blank" rel="noreferrer">what's new</a> and <code>docs/ADMIN.md</code>.</span>
 				</div>
 			{/if}
 
@@ -700,6 +701,7 @@
 					</section>
 				</aside>
 			</div>
+			<p class="text-[13px] text-muted">App version {APP_BUILD}. <a href={releaseNotes(APP_VERSION)} target="_blank" rel="noreferrer">What's new</a></p>
 		{/if}
 	</main>
 </div>
