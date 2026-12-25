@@ -110,13 +110,13 @@ export async function publish(s: Storage, request: { notes?: string; withdraw?: 
 	}
 	// A publish that failed part-way leaves files under its number that no index names. A file that is the same is
 	// reused; a different one is never replaced, as another publish may be about to name it, so the next number is taken.
+	const build = (release: number) => buildRelease({ drafts, previous: previousIndex, release, profile: settings, notes: request?.notes, withdraw: request?.withdraw, carryOver: true, now });
 	let release = nextReleaseNumber(previousIndex);
-	let built = await buildRelease({ drafts, previous: previousIndex, release, profile: settings, notes: request?.notes, withdraw: request?.withdraw, carryOver: true, now });
+	let built = await build(release);
 	for (let attempt = 0; built.ok && !(await writeReleaseFiles(s, built.files)); attempt++) {
 		// Each number left behind is passed once, so this ends; the limit only guards against a storage that never accepts.
 		if (attempt >= 49) throw new AdminError(409, 'Someone else published at the same time. Nothing changed for pilots. Try again.');
-		release++;
-		built = await buildRelease({ drafts, previous: previousIndex, release, profile: settings, notes: request?.notes, withdraw: request?.withdraw, carryOver: true, now });
+		built = await build(++release);
 	}
 	if (!built.ok) return built;
 	try {

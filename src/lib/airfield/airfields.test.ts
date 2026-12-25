@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { findAirfields, magneticHeading, parseAirfields, runwayNumber, surfaceKind } from './airfields.ts';
-import { applyAirfield, applyRunway, chooseCondition, conditionCorrections, conditionForRunway, conditionSource, fieldsFor, matchConditions, newCalculation, setByPilot, toDoList, toInput } from '../app/calculation.ts';
+import { applyAirfield, applyRunway, chooseCondition, conditionCorrections, conditionForRunway, conditionSource, fieldsFor, isFromAirfieldList, isFromPreviousFlight, matchConditions, newCalculation, nextFlight, prefill, setByPilot, setElevationUnit, toDoList, toInput } from '../app/calculation.ts';
 import { validateAircraft } from '../aircraft/validate.ts';
 
 const data = parseAirfields({
@@ -72,6 +72,72 @@ describe('prefilling from the airfield list', () => {
 		expect(c.values.elev).toBe('1310');
 		expect(c.status.elev).toBe('pilot');
 		expect(c.values.place).toBe('Birrfeld');
+	});
+});
+
+describe('choosing another airfield', () => {
+	const [lszf, lspf, strip] = data.airfields;
+	const chosen = () => {
+		const a = aircraft('test-dr-style'), c = newCalculation(a, 'x', 0);
+		applyAirfield(c, lszf, '2026-11-08');
+		applyRunway(c, lszf.runways[1]);
+		return c;
+	};
+	it('takes the earlier airfield\'s name, station, runway and elevation along', () => {
+		const c = chosen();
+		expect(c.values).toMatchObject({ place: 'LSZF Birrfeld Airfield', station: 'LSZF', rwy: '26', elev: '396' });
+		applyAirfield(c, lspf, '2026-11-08');
+		expect(c.values).toMatchObject({ place: 'LSPF Schmerlat Airfield', station: 'LSPF', elev: '463' });
+		expect(c.values.rwy).toBeUndefined();
+		expect(c.status.rwy).toBeUndefined();
+		// The new elevation waits for the pilot again, though the earlier one was confirmed.
+		expect(c.status.elev).toBe('pre');
+		expect(isFromAirfieldList(c, 'elev', 'LSPF')).toBe(true);
+		expect(isFromAirfieldList(c, 'elev', 'LSZF')).toBe(false);
+	});
+	it('leaves no elevation behind when the new airfield has none in the list', () => {
+		const c = chosen();
+		expect(c.status.elev).toBe('ok');
+		applyAirfield(c, strip, '2026-11-08');
+		expect(c.values.elev).toBeUndefined();
+		expect(c.status.elev).toBeUndefined();
+		expect(c.sources.elev).toBeUndefined();
+	});
+	it('nor one carried over from the previous flight\'s landing airfield', () => {
+		const a = aircraft('test-dr-style'), c = newCalculation(a, 'x', 0);
+		prefill(c, 'elev', '396', 'previous flight, landing airfield');
+		expect(isFromPreviousFlight(c, 'elev')).toBe(true);
+		c.airfield = { ident: lszf.ident, name: lszf.name, date: '2026-11-08', runway: null };
+		applyAirfield(c, strip, '2026-11-08');
+		expect(c.values.elev).toBeUndefined();
+	});
+	it('keeps what the pilot typed', () => {
+		const c = chosen();
+		setByPilot(c, 'elev', '400'); setByPilot(c, 'rwy', '26');
+		c.values.place = 'Home'; c.values.station = 'LSZH';
+		applyAirfield(c, strip, '2026-11-08');
+		expect(c.values).toMatchObject({ elev: '400', rwy: '26', place: 'Home', station: 'LSZH' });
+	});
+});
+
+describe('switching the elevation unit', () => {
+	it('converts an elevation from the airfield list, prefilled or confirmed, so it is still that airfield\'s', () => {
+		const a = aircraft('test-dr-style'), c = newCalculation(a, 'x', 0);
+		applyAirfield(c, data.airfields[0], '2026-11-08');
+		expect([c.values.elev, c.elevationUnit]).toEqual(['396', 'm']);
+		setElevationUnit(c, 'ft');
+		expect([c.values.elev, c.elevationUnit, c.status.elev]).toEqual(['1299', 'ft', 'pre']);
+		applyRunway(c, data.airfields[0].runways[0]);
+		setElevationUnit(c, 'm');
+		expect([c.values.elev, c.status.elev]).toEqual(['396', 'ok']);
+		setElevationUnit(c, 'm');
+		expect(c.values.elev).toBe('396');
+	});
+	it('keeps a number the pilot typed, as the switch says which unit it was typed in', () => {
+		const a = aircraft('test-dr-style'), c = newCalculation(a, 'x', 0);
+		setByPilot(c, 'elev', '1310');
+		setElevationUnit(c, 'ft');
+		expect([c.values.elev, c.elevationUnit, c.status.elev]).toEqual(['1310', 'ft', 'pilot']);
 	});
 });
 

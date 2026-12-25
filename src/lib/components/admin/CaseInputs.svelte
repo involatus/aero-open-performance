@@ -1,14 +1,15 @@
 <script lang="ts">
 	import type { Aircraft, CalculationInput } from '#lib/aircraft/schema.ts';
 	import { VARIABLE_WIND, performanceOf } from '#lib/app/calculation.ts';
-	import { entryUnits, shown, stored } from '#lib/admin/editing.ts';
+	import { entryUnits, parseNumber, shown, stored } from '#lib/admin/editing.ts';
 
 	let { aircraft, input, onchange }: { aircraft: Aircraft; input: CalculationInput; onchange: () => void } = $props();
 	let perf = $derived(performanceOf(aircraft, input.configuration));
 	// Typed in the manual's units, like the rest of the admin, so a manual's worked example can be copied as printed.
 	let u = $derived(entryUnits(aircraft));
 	const view = (kind: 'mass' | 'volume', v: number | undefined) => (v === undefined ? '' : shown(aircraft, kind, v));
-	const num = (text: string) => { const n = Number(text.replace(',', '.')); return text.trim() === '' || !Number.isFinite(n) ? null : n; };
+	// Read like every number typed in the admin, so "1,960" is refused here too instead of stored as 1.96.
+	const num = (text: string) => parseNumber(text).value;
 	function setLoad(id: string, text: string) {
 		input.loads[id] = { ...input.loads[id], mass: stored(aircraft, 'mass', Math.max(0, num(text) ?? 0)) };
 		onchange();

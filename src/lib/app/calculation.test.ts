@@ -582,6 +582,22 @@ describe('sliders', () => {
 		expect(front.slider!.marks.map((m) => [m.label, m.value])).toEqual([['0', 0], ['¼', 12.5], ['½', 25], ['¾', 37.5], ['Full', 50]]);
 		expect(front.slider!.step).toBe(1);
 	});
+	it('never put Full above a converted capacity, nor a hundredth below a round one', () => {
+		const full = (capacity: number) => {
+			const a = structuredClone(dr);
+			a.tanks[0].capacity = capacity;
+			return fuelFields(a).find((f) => f.key === `fuel:${a.tanks[0].id}`)!.slider!;
+		};
+		// 25 US gal in litres: rounding to the nearest hundredth gave 94.64, more than the tank holds.
+		expect(full(94.6352946).marks.at(-1)!.value).toBe(94.63);
+		// 65.6 × 100 is 6559.999… in floating point.
+		expect(full(65.6).marks.at(-1)!.value).toBe(65.6);
+		fc.assert(fc.property(fc.double({ min: 1, max: 2000, noNaN: true }), (capacity) => {
+			const s = full(capacity);
+			for (const m of s.marks) expect(m.value).toBeLessThanOrEqual(s.max);
+			expect(s.max - s.marks.at(-1)!.value).toBeLessThan(0.01);
+		}));
+	});
 	it('run flight time up to how long full tanks last at the lowest fuel flow, in quarter hours', () => {
 		// 100 L at 24 L/h: 4.17 h, so 4.25.
 		expect(fuelFields(dr).find((f) => f.key === 'time')!.slider!.max).toBe(4.25);

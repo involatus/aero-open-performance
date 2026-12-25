@@ -4,7 +4,7 @@
  */
 import { OPERATOR_SOURCE, OPERATOR_SOURCE_TEXT } from '../aircraft/operator-rules.ts';
 import type { Aircraft, Mixture, PowerSetting, WindForDistances } from '../aircraft/schema.ts';
-import type { Calculation } from './calculation.ts';
+import { AIRCRAFT_DATA, type Calculation } from './calculation.ts';
 import type { Calculation as Results } from '../engine/index.ts';
 import type { Limit } from '../engine/mass-balance.ts';
 import type { PerformanceResult, Wind } from '../engine/performance.ts';
@@ -123,6 +123,6 @@ export function massBalanceRows(a: Aircraft, r: Results) {
 export function valueSource(calc: Pick<Calculation, 'status' | 'sources' | 'changed'>, key: string): string {
 	const status = calc.status[key], from = calc.sources[key];
 	if (status === 'pre') return `From ${from}${calc.changed[key] ? `, was ${calc.changed[key]}` : ''}, not yet confirmed`;
-	if (status === 'ok') return from === 'aircraft data' ? 'From aircraft data' : `From ${from}, confirmed`;
+	if (status === 'ok') return from === AIRCRAFT_DATA ? 'From aircraft data' : `From ${from}, confirmed`;
 	return 'Entered by pilot';
 }

@@ -5,7 +5,7 @@
 import type { Aircraft, CalculationInput, HandCase } from '../aircraft/schema.ts';
 import { performanceOf } from '../app/calculation.ts';
 import { calculate, runHandCases } from '../engine/index.ts';
-import { stored } from './editing.ts';
+import { parseNumber, stored } from './editing.ts';
 
 type Phase = 'takeoff' | 'landing';
 
@@ -44,10 +44,8 @@ export type ExpectedKey = (typeof EXPECTED_MASS_AND_CG)[number]['key'];
 
 export const RESULT_CHOICES = [['', 'Not checked'], ['ok', 'A distance'], ['noData', 'No data'], ['noResult', 'No result'], ['needsInput', 'Needs input']] as const;
 
-const number = (text: string) => {
-	const n = Number(text.trim().replace(',', '.'));
-	return text.trim() === '' || !Number.isFinite(n) ? null : n;
-};
+// Read like every number typed in the admin, so "1,960" is refused here too instead of stored as 1.96.
+const number = (text: string) => parseNumber(text).value;
 
 /** Typed in the manual's units, stored in the units pilots see. Empty or not a number clears it. */
 export function setExpectedValue(a: Aircraft, c: HandCase, key: ExpectedKey, text: string) {

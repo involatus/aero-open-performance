@@ -196,8 +196,8 @@ const QUARTERS = [[0, '0', 'Empty'], [0.25, '¼', 'A quarter'], [0.5, '½', 'Hal
 /** A tank's slider: free in whole litres or half gallons, pulled onto a quarter point within 2 % of the capacity. */
 function tankSlider(capacity: number, unit: string): Field['slider'] {
 	// Rounded down, so Full never lands just above a converted capacity such as 94.6352946. The small addition keeps
-	// 65.6 from becoming 65.59, as 65.6 × 100 is 6559.999… in floating point.
-	const marks = QUARTERS.map(([f, label, spoken]) => ({ value: Math.floor(f * capacity * 100 + 1e-6) / 100, label, spoken: `${spoken}, ${tenths(f * capacity)} ${unit}` }));
+	// 65.6 from becoming 65.59, as 65.6 × 100 is 6559.999… in floating point; the capacity caps what it could add.
+	const marks = QUARTERS.map(([f, label, spoken]) => ({ value: Math.min(Math.floor(f * capacity * 100 + 1e-6) / 100, capacity), label, spoken: `${spoken}, ${tenths(f * capacity)} ${unit}` }));
 	return { max: capacity, step: unit === 'USgal' ? 0.5 : 1, snaps: marks.map((m) => m.value), zone: capacity * 0.02, marks };
 }
 
@@ -279,7 +279,7 @@ function applyAircraftData(a: Aircraft, calc: Calculation) {
 	if (setting) calc.powerSetting = setting.id; else delete calc.powerSetting;
 	const flow = setting?.fuelFlow ?? a.fuelFlow?.value;
 	if (flow === undefined) {
-		if (calc.sources.flow === AIRCRAFT_DATA) { delete calc.values.flow; delete calc.status.flow; delete calc.sources.flow; }
+		if (calc.sources.flow === AIRCRAFT_DATA) clearValue(calc, 'flow');
 		return;
 	}
 	calc.values.flow = tenths(flow);
@@ -340,6 +340,23 @@ export function confirmValue(calc: Calculation, key: string) {
 	if (calc.status[key] === 'pre') { calc.status[key] = 'ok'; delete calc.changed[key]; }
 }
 
+/** Takes a value away with everything said about it: its status, its source and what it replaced. */
+function clearValue(calc: Calculation, key: string) {
+	delete calc.values[key]; delete calc.status[key]; delete calc.sources[key]; delete calc.changed[key];
+}
+
+/** The source of a value from the airfield list: "airfield list LSZK, 2026-11-15". Kept here with its readers, so writing and reading can't drift apart. */
+const airfieldSource = (ident: string, date: string) => `airfield list ${ident}, ${date}`;
+/** From the airfield list: from this airfield's entry when one is named, from any otherwise. */
+export function isFromAirfieldList(calc: Pick<Calculation, 'sources'>, key: string, ident?: string): boolean {
+	return calc.sources[key]?.startsWith(ident === undefined ? 'airfield list ' : `airfield list ${ident},`) ?? false;
+}
+const PREVIOUS_FLIGHT = 'previous flight';
+/** Carried over from the flight before, such as the fuel left or the landing airfield's elevation. */
+export function isFromPreviousFlight(calc: Pick<Calculation, 'sources'>, key: string): boolean {
+	return calc.sources[key]?.startsWith(PREVIOUS_FLIGHT) ?? false;
+}
+
 export const WEATHER_KEYS = ['qnh', 'oat', 'wdir', 'wspd'];
 export const OLD_REPORT_MINUTES = 60;
 export const OLD_CALCULATION_DAYS = 7;
@@ -365,7 +382,7 @@ export function applyWeather(calc: Calculation, report: WeatherReport, now: numb
 		const value = values[base], key = keyAt(place, base);
 		if (value !== null) prefill(calc, key, String(value), source);
 		else if (calc.status[key] !== 'pilot') {
-			delete calc.values[key]; delete calc.status[key]; delete calc.sources[key]; delete calc.changed[key];
+			clearValue(calc, key);
 		}
 	}
 	calc.values[keyAt(place, 'station')] = report.station;
@@ -375,7 +392,7 @@ export function applyWeather(calc: Calculation, report: WeatherReport, now: numb
 
 /** Prefills elevation, airfield name and weather station from the airfield list. Never overwrites what the pilot typed. */
 export function applyAirfield(calc: Calculation, airfield: Airfield, date: string, place: Place = 'departure') {
-	const source = `airfield list ${airfield.ident}, ${date}`, k = (key: string) => keyAt(place, key);
+	const source = airfieldSource(airfield.ident, date), k = (key: string) => keyAt(place, key);
 	if (airfield.elevationFt !== null) {
 		const value = calc.elevationUnit === 'ft' ? airfield.elevationFt : Math.round(airfield.elevationFt * M_PER_FT);
 		prefill(calc, k('elev'), String(value), source);
@@ -387,13 +404,9 @@ export function applyAirfield(calc: Calculation, airfield: Airfield, date: strin
 		if (calc.values[k('station')] === before.ident) delete calc.values[k('station')];
 		// Its elevation too, when the new airfield has none in the list to take its place.
 		const elev = k('elev');
-		if (airfield.elevationFt === null && calc.status[elev] !== 'pilot' && (calc.sources[elev]?.startsWith(`airfield list ${before.ident},`) || calc.sources[elev]?.startsWith('previous flight'))) {
-			delete calc.values[elev]; delete calc.status[elev]; delete calc.sources[elev]; delete calc.changed[elev];
-		}
+		if (airfield.elevationFt === null && calc.status[elev] !== 'pilot' && (isFromAirfieldList(calc, elev, before.ident) || isFromPreviousFlight(calc, elev))) clearValue(calc, elev);
 		const rwy = k('rwy');
-		if (calc.status[rwy] !== 'pilot' && calc.sources[rwy]?.startsWith(`airfield list ${before.ident},`)) {
-			delete calc.values[rwy]; delete calc.status[rwy]; delete calc.sources[rwy]; delete calc.changed[rwy];
-		}
+		if (calc.status[rwy] !== 'pilot' && isFromAirfieldList(calc, rwy, before.ident)) clearValue(calc, rwy);
 	}
 	if (!calc.values[k('place')]) calc.values[k('place')] = `${airfield.ident} ${airfield.name}`;
 	if (!calc.values[k('station')]) calc.values[k('station')] = airfield.ident;
@@ -405,12 +418,12 @@ export function applyAirfield(calc: Calculation, airfield: Airfield, date: strin
 export function applyRunway(calc: Calculation, end: RunwayEnd, place: Place = 'departure', variation: number | null = null) {
 	const airfield = airfieldAt(calc, place);
 	if (!airfield) return;
-	prefill(calc, keyAt(place, 'rwy'), String(end.number).padStart(2, '0'), `airfield list ${airfield.ident}, ${airfield.date}`);
+	prefill(calc, keyAt(place, 'rwy'), String(end.number).padStart(2, '0'), airfieldSource(airfield.ident, airfield.date));
 	// Without a variation a measured true heading isn't magnetic, so none is kept and the runway number stands for it.
 	airfield.runway = { designator: end.designator, surface: end.surface, lengthM: end.lengthM, ...(end.headingTrue !== null && variation !== null ? { heading: magneticHeading(end, variation) } : {}) };
 	// Tapping the runway is the pilot's choice of this airfield and runway, so its elevation from the list counts as checked too.
 	confirmValue(calc, keyAt(place, 'rwy'));
-	if (calc.sources[keyAt(place, 'elev')]?.startsWith('airfield list')) confirmValue(calc, keyAt(place, 'elev'));
+	if (isFromAirfieldList(calc, keyAt(place, 'elev'))) confirmValue(calc, keyAt(place, 'elev'));
 }
 
 /** The corrections a condition applies beyond its table, in words, so pilots see what a choice adds. */
@@ -464,7 +477,7 @@ export function conditionForRunway(list: Condition[], runway: { surface: string 
 export function conditionSource(calc: Calculation, phase: Phase): string | null {
 	if (conditionChoiceAt(calc, phase) !== 'runway') return null;
 	const airfield = airfieldAt(calc, phase === 'landing' ? landingPlace(calc) : 'departure');
-	return airfield ? `airfield list ${airfield.ident}, ${airfield.date}` : null;
+	return airfield ? airfieldSource(airfield.ident, airfield.date) : null;
 }
 
 /**
@@ -633,7 +646,7 @@ export function nextFlight(a: Aircraft, calc: Calculation, results: Results, id:
 		if (calc.values[key] !== undefined) { n.values[key] = calc.values[key]; n.status[key] = 'pilot'; }
 	});
 	a.tanks.forEach((t) => {
-		prefill(n, `fuel:${t.id}`, String(Math.round(results.massBalance.fuelAtLanding[t.id] * 10) / 10), 'previous flight');
+		prefill(n, `fuel:${t.id}`, String(Math.round(results.massBalance.fuelAtLanding[t.id] * 10) / 10), PREVIOUS_FLIGHT);
 	});
 	if (calc.values.flow !== undefined) {
 		n.values.flow = calc.values.flow;
@@ -646,7 +659,7 @@ export function nextFlight(a: Aircraft, calc: Calculation, results: Results, id:
 		if (calc.landingAirfield) n.airfield = { ...calc.landingAirfield, runway: null };
 		if (calc.values['land:place']) n.values.place = calc.values['land:place'];
 		if (calc.values['land:station']) n.values.station = calc.values['land:station'];
-		if (calc.values['land:elev']) prefill(n, 'elev', calc.values['land:elev'], 'previous flight, landing airfield');
+		if (calc.values['land:elev']) prefill(n, 'elev', calc.values['land:elev'], `${PREVIOUS_FLIGHT}, landing airfield`);
 	}
 	n.step = 1;
 	return n;

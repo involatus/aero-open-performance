@@ -45,6 +45,25 @@ describe('app state on a device', () => {
 		expect(broken.updateError).toBeTruthy();
 		expect(broken.data?.index.release).toBe(app.data?.index.release);
 	});
+	it('never takes the bundled data for the Operator\'s when the published data can\'t be read', async () => {
+		// The server answers 503 for a storage fault, and "null" only when nothing is published.
+		const asked: string[] = [];
+		const faulty: typeof fetch = async (url, init) => {
+			asked.push(String(url));
+			return String(url).startsWith('/api/data/') ? new Response('{"error":"unavailable"}', { status: 503 }) : demo(url, init);
+		};
+		const fresh = new AppState(device(memory(), faulty));
+		await fresh.load(); await fresh.check();
+		expect(fresh.data).toBeNull();
+		expect(fresh.updateError).toContain('Could not download');
+		expect(asked).toEqual(['/api/data/index.json']);
+	});
+	it('asks for a file whose name needs encoding by its encoded name', async () => {
+		const asked: string[] = [];
+		const app = new AppState(device(memory(), async (url) => { asked.push(String(url)); return new Response('', { status: 404 }); }));
+		await expect((app as unknown as { getJson: (file: string) => Promise<unknown> }).getJson('releases/3/D%20EABC.json')).rejects.toThrow('Could not download');
+		expect(asked).toEqual(['/api/data/releases/3/D%2520EABC.json', '/data/releases/3/D%2520EABC.json']);
+	});
 	it('refuses damaged data on the device', async () => {
 		const store = memory();
 		const app = new AppState(device(store));

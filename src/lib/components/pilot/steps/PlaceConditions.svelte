@@ -7,8 +7,8 @@
 	import { ignoresEnteredTailwind } from '#lib/engine/wind.ts';
 	import { findAirfields, loadAirfields, magneticHeading, type Airfield, type RunwayEnd } from '#lib/airfield/airfields.ts';
 	import { lookUpWeather } from '#lib/weather/lookup.ts';
-	import { distancesUseText, nearestFrom, stationLine, variationFor, weatherConfirmed, weatherOnReturn, weatherRows, type WeatherRow } from '#lib/app/place-weather.ts';
-	import type { WeatherQuery } from '#lib/weather/provider.ts';
+	import { WeatherFetch } from '#lib/app/weather-fetch.svelte.ts';
+	import { distancesUseText, stationLine, variationFor, weatherConfirmed, weatherOnReturn, weatherRows, type WeatherRow } from '#lib/app/place-weather.ts';
 	import {
 		OLD_REPORT_MINUTES, WEATHER_KEYS, airfieldAt, applyAirfield, applyRunway, applyWeather, confirmWeather, isVariableWind, keyAt, unconfirmWeather, weatherItemKey,
 		chosenRunway, degrees, isFromMetar, parse, runwayAt, setWindChoice, reportAgeMinutes, runwayWindText, runwayWinds, weatherAt, windChoiceAt, type Calculation, type Field, type Place
@@ -40,10 +40,6 @@
 	let airfieldMessage = $state('');
 	let airfieldDate = $state(untrack(() => airfieldAt(calc, place)?.date ?? ''));
 	let airfieldFound = $state<Airfield | null>(null);
-	let weatherBusy = $state(false);
-	let weatherMessage = $state('');
-	/** Says when the app fetched or refreshed the weather by itself, so nothing changes unseen. */
-	let weatherNote = $state('');
 
 	let chosen = $derived(airfieldAt(calc, place));
 	let weather = $derived(weatherAt(calc, place));
@@ -91,7 +87,7 @@
 			airfieldFound = data.airfields.find((a) => a.ident === ident) ?? null;
 			if (!airfieldFound) return;
 			const plan = weatherOnReturn(weather, weatherToConfirm, Date.now());
-			if (plan.fetch) autoWeather(airfieldFound, plan.note);
+			if (plan.fetch) fetching.forAirfield(airfieldFound, plan.note);
 		}).catch(() => {});
 	});
 
@@ -110,12 +106,7 @@
 		airfieldFound = a; airfieldMatches = []; airfieldQuery = a.ident;
 		applyAirfield(calc, a, airfieldDate, place);
 		// Replaces a fetch still running for the airfield chosen before, so its METAR can't land here.
-		autoWeather(a, '', true);
-	}
-	/** The field's own METAR, or the nearest station's when it has none. */
-	async function autoWeather(a: Airfield, note: string, replace = false) {
-		weatherNote = '';
-		if (await loadWeather({ lat: a.lat, lon: a.lon }, replace)) weatherNote = note;
+		fetching.forAirfield(a, '', true);
 	}
 	function chooseRunway(designator: string) {
 		const end = airfieldFound?.runways.find((r) => r.designator === designator);
@@ -125,37 +116,26 @@
 		setWindChoice(calc, place, id);
 	}
 
-	let weatherRequest = 0;
-	/** `replace`: this request takes over from one still running, whose answer is then dropped. */
-	async function loadWeather(query: WeatherQuery, replace = false): Promise<boolean> {
-		if (weatherBusy && !replace) return false;
-		const target = calc, request = ++weatherRequest;
-		weatherBusy = true; weatherMessage = '';
-		closePad();
-		const result = await lookUpWeather(query);
-		if (request !== weatherRequest) return false;
-		// The chosen airfield's variation turns the METAR's true wind magnetic, like its runways and ATIS.
-		const field = airfieldFound && chosen?.ident === airfieldFound.ident ? airfieldFound : null;
-		if (result.ok) { now = Date.now(); applyWeather(target, result.report, now, place, field ? fieldVariation : null); } else weatherMessage = result.message;
-		weatherBusy = false;
-		return result.ok;
-	}
-	const getStationWeather = () => loadWeather({ station: calc.values[k('station')] ?? '' });
-	/** From the chosen airfield when there is one, so a field without a METAR gets its nearest station. */
-	function getNearestWeather() {
-		weatherMessage = '';
-		const from = nearestFrom(place, airfieldFound && chosen?.ident === airfieldFound.ident ? airfieldFound : null, !!navigator.geolocation);
-		if (from.from === 'airfield') { loadWeather({ lat: from.lat, lon: from.lon }); return; }
-		if (from.from === 'none') { weatherMessage = from.message; return; }
-		// Waiting for the position counts as a request, so an airfield chosen meanwhile takes over from it too.
-		const request = ++weatherRequest;
-		weatherBusy = true;
-		navigator.geolocation.getCurrentPosition(
-			(p) => { if (request !== weatherRequest) return; weatherBusy = false; loadWeather({ lat: p.coords.latitude, lon: p.coords.longitude }); },
-			() => { if (request !== weatherRequest) return; weatherBusy = false; weatherMessage = 'Location isn\'t available. Enter a station code instead.'; },
-			{ timeout: 10000, maximumAge: 300000 }
-		);
-	}
+	/** One request at a time, and an overtaken answer is dropped: see WeatherFetch. */
+	const fetching = new WeatherFetch(
+		{
+			lookUp: (query) => lookUpWeather(query),
+			canLocate: () => !!navigator.geolocation,
+			locate: () => new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition((p) => resolve({ lat: p.coords.latitude, lon: p.coords.longitude }), reject, { timeout: 10000, maximumAge: 300000 }))
+		},
+		() => {
+			const target = calc;
+			closePad();
+			return (report) => {
+				// The chosen airfield's variation turns the METAR's true wind magnetic, like its runways and ATIS.
+				const field = airfieldFound && chosen?.ident === airfieldFound.ident ? airfieldFound : null;
+				now = Date.now();
+				applyWeather(target, report, now, place, field ? fieldVariation : null);
+			};
+		}
+	);
+	const getStationWeather = () => fetching.load({ station: calc.values[k('station')] ?? '' });
+	const getNearestWeather = () => fetching.nearest(place, airfieldFound && chosen?.ident === airfieldFound.ident ? airfieldFound : null);
 
 	const surfaceText = (end: RunwayEnd) => {
 		const text = end.surfaceKind === 'unknown' ? end.surface || 'Surface unknown' : end.surfaceKind;
@@ -191,22 +171,22 @@
 
 	<!-- The weather comes with the airfield, so the runway can be chosen with the wind in view. -->
 	<div class="flex flex-col gap-2" aria-live="polite">
-		{#if weatherBusy}
+		{#if fetching.busy}
 			<p class="rounded-lg bg-subtle px-3.5 py-3 text-sm text-ink-2">Getting the weather{showRunways && airfieldFound ? ` for ${airfieldFound.ident}` : ''}…</p>
 		{:else if weather}
 			<div class="metar flex flex-col gap-1 rounded-lg bg-subtle px-3.5 py-3">
 				<span class="label-caps text-[11px]">Weather{place === 'landing' ? ' now, not at your arrival' : ''}</span>
 				<code class="raw num text-sm break-words">{weather.raw}</code>
 				<span class="text-[13px] text-muted">{stationLine(weather, chosen?.ident ?? null)}{metarAge !== null ? ` · ${metarAge} minutes old` : ''}</span>
-				{#if weatherNote}<p class="text-[13px] font-semibold text-ink-2">{weatherNote}</p>{/if}
+				{#if fetching.note}<p class="text-[13px] font-semibold text-ink-2">{fetching.note}</p>{/if}
 				{#if metarAge !== null && metarAge > OLD_REPORT_MINUTES}<div class="banner notsent mt-1" role="alert">This report is {metarAge} minutes old. Check it is still valid, or enter current values.</div>{/if}
 				{#each weather.flags as flag (flag)}<p class="flag text-sm font-semibold text-amber">{flag}</p>{/each}
 			</div>
 		{/if}
-		{#if weatherMessage}<div class="banner unk" role="status">{weatherMessage}</div>{/if}
+		{#if fetching.message}<div class="banner unk" role="status">{fetching.message}</div>{/if}
 		<Collapsible.Root open={!showRunways && !weather}>
 			<div class="flex flex-wrap gap-x-4">
-				{#if showRunways && airfieldFound}<button type="button" class="min-h-9 border-0 bg-transparent p-0 text-sm font-semibold text-accent" disabled={weatherBusy} onclick={() => autoWeather(airfieldFound!, '')}>Refresh the weather</button>{/if}
+				{#if showRunways && airfieldFound}<button type="button" class="min-h-9 border-0 bg-transparent p-0 text-sm font-semibold text-accent" disabled={fetching.busy} onclick={() => fetching.forAirfield(airfieldFound!, '')}>Refresh the weather</button>{/if}
 				<Collapsible.Trigger class="min-h-9 border-0 bg-transparent p-0 text-sm font-semibold text-accent">{showRunways ? 'Use another station' : 'Get a METAR'}</Collapsible.Trigger>
 			</div>
 			<Collapsible.Content class="flex flex-wrap items-end gap-2 pt-2">
@@ -218,8 +198,8 @@
 						class={[textInput, 'num text-lg font-semibold tracking-[0.06em] uppercase placeholder:font-sans placeholder:text-base placeholder:font-normal placeholder:tracking-normal placeholder:normal-case']}
 					/>
 				</label>
-				<Button size="lg" disabled={weatherBusy} onclick={getStationWeather}>{weatherBusy ? 'Loading' : 'Get METAR'}</Button>
-				<Button size="lg" disabled={weatherBusy} onclick={getNearestWeather}>Nearest</Button>
+				<Button size="lg" disabled={fetching.busy} onclick={getStationWeather}>{fetching.busy ? 'Loading' : 'Get METAR'}</Button>
+				<Button size="lg" disabled={fetching.busy} onclick={getNearestWeather}>Nearest</Button>
 			</Collapsible.Content>
 		</Collapsible.Root>
 	</div>
