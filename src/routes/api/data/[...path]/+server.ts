@@ -10,7 +10,14 @@ export const GET: RequestHandler = async ({ params }) => {
 	// "Nothing published here" is a normal answer, not an error, so the app can fall back quietly.
 	const notFound = () => new Response('null', { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 	if (!storage) return notFound();
-	const file = await publishedFile(storage, params.path).catch(() => null);
+	let file;
+	try {
+		file = await publishedFile(storage, params.path);
+	} catch (error) {
+		// A storage fault is not "nothing published": answering so would send devices on to the bundled data.
+		console.error('Published data could not be read', params.path, error);
+		return new Response(JSON.stringify({ error: 'unavailable' }), { status: 503, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+	}
 	if (!file) return notFound();
 	// Release files never change. The index must always be fresh.
 	const cache = params.path === 'index.json' ? 'no-store' : 'public, max-age=31536000, immutable';

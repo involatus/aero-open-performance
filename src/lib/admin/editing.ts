@@ -139,6 +139,7 @@ export function convertAircraft(a: Aircraft, to: Units) {
 	points(a.envelope);
 	if (a.mac) { a.mac.leadingEdgeArm = arm(a.mac.leadingEdgeArm); a.mac.length = arm(a.mac.length); }
 	if (a.fuelFlow) a.fuelFlow.value = volume(a.fuelFlow.value);
+	for (const p of a.powerSettings ?? []) p.fuelFlow = volume(p.fuelFlow);
 	steps(a.performance);
 	for (const c of a.configurations) {
 		c.weighing.mass = mass(c.weighing.mass);
