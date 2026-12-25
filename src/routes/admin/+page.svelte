@@ -17,34 +17,34 @@
 	import CaseInputs from '#lib/components/admin/CaseInputs.svelte';
 	import CaseEditor from '#lib/components/admin/CaseEditor.svelte';
 	import { blankInput, caseCoverage, caseSummaries, newHandCase } from '#lib/admin/hand-cases.ts';
-	import { defaultSource, draftId, makeId } from '#lib/admin/editing.ts';
-	import type { AdminStatus, Overview } from '#lib/server/admin-requests.ts';
+	import { defaultSource, makeId } from '#lib/admin/editing.ts';
+	import { AdminSession, browserApi } from '#lib/admin/session.svelte.ts';
 	import type { OperatorRules } from '#lib/aircraft/operator-rules.ts';
 	import Badge from '#lib/components/ui/Badge.svelte';
 	import BrandMark from '#lib/components/ui/BrandMark.svelte';
 	import { LogoError, logoFromFile, type OperatorLogo } from '#lib/data/logo.ts';
 	import OperatorRulesEditor from '#lib/components/admin/OperatorRulesEditor.svelte';
-	import { NEW_AIRCRAFT, copyForNewAircraft, emptyCells } from '#lib/admin/table-grid.ts';
+	import { newTable } from '#lib/admin/table-grid.ts';
 	import TableVerify from '#lib/components/admin/TableVerify.svelte';
 	import { tableCheckState } from '#lib/data/table-check.ts';
-	import { checkList, type Check } from '#lib/data/publish-checks.ts';
+	import { checkList, sectionStatus as statusOf } from '#lib/data/publish-checks.ts';
 	import { sha256 } from '#lib/data/canonical.ts';
-	import type { Aircraft, CalculationInput, HandCase , Axis } from '#lib/aircraft/schema.ts';
+	import type { Aircraft, CalculationInput, HandCase } from '#lib/aircraft/schema.ts';
 	import { calculate, runHandCases } from '#lib/engine/index.ts';
 	import { APP_BUILD, APP_VERSION, releaseNotes } from '#lib/version.ts';
 	import { armText, massText, workingRows } from '#lib/app/presentation.ts';
 
-	type Status = AdminStatus;
-
-	let status = $state<Status | null>(null);
-	let overview = $state<Overview | null>(null);
-	let message = $state('');
-	let problems = $state<string[]>([]);
-	let working = $state(false);
-
-	// A draft has the shape of an aircraft file, even while values are still missing or invalid.
-	let editing = $state<{ id: string; aircraft: Aircraft; version: string | null } | null>(null);
-	let dirty = $state(false);
+	// The session holds who is signed in, what is published and the draft being edited. This page shows it.
+	const session = new AdminSession(browserApi, () => { tab = 'Aircraft'; testInput = null; currentTable = ''; secondTable = ''; });
+	let status = $derived(session.status);
+	let overview = $derived(session.overview);
+	let message = $derived(session.message);
+	let problems = $derived(session.problems);
+	let working = $derived(session.working);
+	let editing = $derived(session.editing);
+	let dirty = $derived(session.dirty);
+	let confirm = $derived(session.confirmDiscard);
+	let confirmDelete = $derived(session.confirmDelete);
 	let tab = $state('Aircraft');
 	let newName = $state('');
 	let copyFrom = $state('');
@@ -59,7 +59,6 @@
 	let withdrawReg = $state('');
 	let chosen = $state<string[]>([]);
 	let withdrawReason = $state('');
-	let confirmDelete = $state<string | null>(null);
 	let tableName = $state('');
 	let currentTable = $state('');
 	let secondTable = $state('');
@@ -101,12 +100,7 @@
 	// Rerun on every change, so the sidebar always says what still blocks publishing.
 	let liveChecks = $derived.by(() => { if (!editing) return null; try { return checkList($state.snapshot(editing.aircraft), savedRules); } catch { return null; } });
 	let failing = $derived(liveChecks?.checks.filter((c) => c.status === 'fail') ?? []);
-	/** A section is red while a check it fixes fails, green once they pass, and grey when nothing checks it yet. */
-	function sectionStatus(id: string): Check['status'] | 'none' {
-		const own = liveChecks?.checks.filter((c) => c.section === id) ?? [];
-		if (!own.length) return 'none';
-		return own.some((c) => c.status === 'fail') ? 'fail' : own.some((c) => c.status === 'blocked') ? 'blocked' : 'pass';
-	}
+	const sectionStatus = (id: string) => statusOf(liveChecks?.checks, id);
 	const DOT = { fail: 'bg-bad', pass: 'bg-good', blocked: 'bg-line-strong', none: 'bg-line-strong' };
 	let summaries = $derived.by(() => { if (!parsed) return []; try { return caseSummaries(parsed); } catch { return []; } });
 	let coverage = $derived.by(() => (parsed ? caseCoverage(parsed) : null));
@@ -116,9 +110,8 @@
 		await tick();
 		document.getElementById(`case-${id}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
 	}
-	const liveEntry = (registration: string) => overview?.index?.aircraft.find((e) => e.registration === registration && !e.withdrawn);
 	// Pilots' Reports show the data revision, so changed data under the same number would be ambiguous.
-	let published = $derived(editing ? liveEntry(editing.aircraft.registration) : undefined);
+	let published = $derived(editing ? session.published(editing.aircraft.registration) : undefined);
 	let changedFromPublished = $state<boolean | null>(null);
 	$effect(() => {
 		const entry = published, data = editing ? $state.snapshot(editing.aircraft) : null;
@@ -132,9 +125,8 @@
 	let showAdd = $state(false);
 	let showSettings = $state(false);
 	let fileInput = $state<HTMLInputElement>();
-	let nextRelease = $derived((overview?.index?.release ?? 0) + 1);
-	// Pilots can only lose an aircraft through a withdrawal, so every published one can be withdrawn.
-	let withdrawable = $derived([...new Set([...(overview?.index?.aircraft.filter((e) => !e.withdrawn).map((e) => e.registration) ?? []), ...(overview?.drafts.map((d) => d.registration).filter(Boolean) ?? [])])]);
+	let nextRelease = $derived(session.nextRelease);
+	let withdrawable = $derived(session.withdrawable);
 	// Validated once per change, with the rules the next release carries, by the same checks publishing runs.
 	let parsed = $derived(liveChecks?.aircraft ?? null);
 	let validationProblems = $derived(liveChecks?.invalid ?? []);
@@ -146,19 +138,11 @@
 	let signInName = $state('');
 	let signInPassword = $state('');
 
-	async function api(action: string, body: Record<string, unknown> = {}) {
-		const response = await fetch('/api/admin', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action, ...body }) });
-		const data = await response.json();
-		if (!response.ok) throw new Error(data.error ?? 'That didn\'t work.');
-		return data;
-	}
-	async function refresh() {
-		overview = await api('overview');
-		operator = overview!.settings.operator;
-		operatorRules = overview!.settings.operatorRules;
-		logo = overview!.settings.logo;
-		reportEmail = overview!.settings.reportEmail ?? '';
-	}
+	// The settings form starts from what is saved, each time that is read again.
+	$effect(() => {
+		const saved = session.overview?.settings;
+		if (saved) untrack(() => { operator = saved.operator; operatorRules = saved.operatorRules; logo = saved.logo; reportEmail = saved.reportEmail ?? ''; });
+	});
 	/** Checked here as well as on the server, so a wrong file is explained before saving. */
 	async function pickLogo(which: 'light' | 'dark', input: HTMLInputElement) {
 		const file = input.files?.[0];
@@ -173,114 +157,53 @@
 		}
 	}
 	onMount(() => {
-		(async () => {
-			try {
-				status = await api('status');
-				if (status!.signedIn) await refresh();
-			} catch (e) { message = (e as Error).message; }
-		})();
-		const warn = (e: BeforeUnloadEvent) => { if (dirty) e.preventDefault(); };
+		session.start();
+		const warn = (e: BeforeUnloadEvent) => { if (session.dirty) e.preventDefault(); };
 		addEventListener('beforeunload', warn);
 		return () => removeEventListener('beforeunload', warn);
 	});
-	async function run(task: () => Promise<void>) {
-		working = true; message = ''; problems = [];
-		try { await task(); } catch (e) { message = (e as Error).message; }
-		working = false;
-	}
 	async function signIn(event: SubmitEvent) {
 		event.preventDefault();
-		await run(async () => {
-			await api('signIn', { name: signInName, password: signInPassword });
-			signInPassword = '';
-			status = await api('status');
-			await refresh();
-		});
+		if (await session.signIn(signInName, signInPassword)) signInPassword = '';
 	}
 	async function signOut() {
-		await api('signOut');
+		await session.signOut();
 		location.reload();
 	}
-
-	function open(id: string, aircraft: unknown, version: string | null) {
-		editing = { id, aircraft: structuredClone(aircraft) as Aircraft, version };
-		dirty = false; tab = 'Aircraft'; testInput = null; currentTable = ''; secondTable = '';
+	const openDraft = (id: string) => session.openDraft(id);
+	async function createAircraft() {
+		if (await session.createAircraft(newName, copyFrom)) { newName = ''; copyFrom = ''; showAdd = false; }
 	}
-	const openDraft = (id: string) => run(async () => { const d = await api('getDraft', { id }); open(id, d.data.aircraft, d.version); });
-	const createAircraft = () => run(async () => {
-		const reg = newName.trim();
-		if (!reg) throw new Error('Enter a registration first.');
-		let aircraft: unknown = NEW_AIRCRAFT(reg);
-		if (copyFrom) aircraft = copyForNewAircraft((await api('getDraft', { id: copyFrom })).data.aircraft, reg);
-		const id = draftId(reg), saved = await api('saveDraft', { id, aircraft });
-		newName = ''; copyFrom = ''; showAdd = false;
-		await refresh();
-		open(id, aircraft, saved.version);
-	});
 	async function importFile(event: Event) {
-		const file = (event.target as HTMLInputElement).files?.[0];
+		const input = event.target as HTMLInputElement, file = input.files?.[0];
 		if (!file) return;
-		await run(async () => {
-			let aircraft: { registration?: string };
-			try { aircraft = JSON.parse(await file.text()); } catch { throw new Error('That file isn\'t valid JSON.'); }
-			if (!aircraft?.registration) throw new Error('That file has no registration.');
-			await api('saveDraft', { id: draftId(aircraft.registration), aircraft });
-			await refresh();
-			message = `Imported ${aircraft.registration} as a draft.`;
-		});
-		(event.target as HTMLInputElement).value = '';
+		await session.importDraft(await file.text());
+		input.value = '';
 	}
-	const save = () => run(async () => {
-		const e = editing!;
-		const saved = await api('saveDraft', { id: e.id, aircraft: $state.snapshot(e.aircraft), version: e.version });
-		e.version = saved.version;
-		dirty = false;
-		message = 'Saved.';
-	});
-	async function close() {
-		if (dirty && !confirm) return;
-		editing = null;
-		await run(refresh);
-	}
-	let confirm = $state(false);
-	function requestClose() {
-		if (dirty && !confirm) { confirm = true; return; }
-		confirm = false; dirty = false;
-		close();
-	}
+	const save = () => session.save();
+	const requestClose = () => session.close();
 	function exportJson() {
 		const url = URL.createObjectURL(new Blob([JSON.stringify($state.snapshot(editing!.aircraft), null, '\t')], { type: 'application/json' }));
 		const a = document.createElement('a');
 		a.href = url; a.download = `${editing!.id}.json`; a.click();
 		URL.revokeObjectURL(url);
 	}
-	const removeDraft = (id: string) => {
-		if (confirmDelete !== id) { confirmDelete = id; return; }
-		confirmDelete = null;
-		run(async () => { await api('deleteDraft', { id }); await refresh(); });
-	};
-	const saveOperator = () => run(async () => { await api('saveSettings', { settings: { operator, operatorRules: $state.snapshot(operatorRules), logo: $state.snapshot(logo), reportEmail } }); await refresh(); showSettings = false; message = 'Saved.'; });
-	const publish = () => run(async () => {
-		const withdraw = withdrawReg ? { [withdrawReg]: withdrawReason } : undefined;
-		const result = await api('publish', { notes, withdraw, include: chosen });
-		if (!result.ok) { problems = result.problems; message = 'Nothing was published. Fix these first:'; return; }
-		notes = ''; withdrawReg = ''; withdrawReason = ''; chosen = [];
-		await refresh();
-		message = `Published Release ${result.release}. Pilots see it when they next check for new data.`;
-	});
-	const restore = (release: number, registration: string) => run(async () => {
-		await api('restore', { release, registration });
-		await refresh();
-		message = `${registration} from Release ${release} is now the draft. Publish to make it a new release.`;
-	});
+	const removeDraft = (id: string) => session.removeDraft(id);
+	async function saveOperator() {
+		if (await session.saveSettings({ operator, operatorRules: $state.snapshot(operatorRules), logo: $state.snapshot(logo), reportEmail })) showSettings = false;
+	}
+	async function publish() {
+		const withdraw = withdrawReg ? { registration: withdrawReg, reason: withdrawReason } : undefined;
+		if (await session.publish({ notes, withdraw, include: chosen })) { notes = ''; withdrawReg = ''; withdrawReason = ''; chosen = []; }
+	}
+	const restore = (release: number, registration: string) => session.restore(release, registration);
 
-	function touch() { dirty = true; }
+	const touch = () => session.touch();
 	function addTable() {
 		const name = tableName.trim();
-		if (!name) { message = 'Name the table first, such as "takeoff".'; return; }
+		if (!name) { session.message = 'Name the table first, such as "takeoff".'; return; }
 		const id = makeId(name, Object.keys(editing!.aircraft.tables), 'table');
-		const axes: Axis[] = [{ name: 'Altitude', input: 'pressureAltitude', unit: 'ft', values: [0, 2000], below: 'none', above: 'none' }, { name: 'Temperature', input: 'temperature', unit: 'C', values: [0, 20], below: 'none', above: 'none' }];
-		editing!.aircraft.tables[id] = { axes, outputs: { total: emptyCells([2, 2]) }, source: defaultSource(editing!.aircraft) };
+		editing!.aircraft.tables[id] = newTable(defaultSource(editing!.aircraft));
 		currentTable = id; tableName = ''; touch();
 	}
 	function removeTable(id: string) { delete editing!.aircraft.tables[id]; currentTable = ''; touch(); }
@@ -289,7 +212,7 @@
 		if (tab === 'Try it' && parsed && !testInput) untrack(() => { testInput = blankInput(parsed!); });
 	});
 	function applyJson() {
-		try { editing!.aircraft = JSON.parse(jsonText); jsonError = ''; touch(); message = 'Applied. Save to keep it.'; }
+		try { editing!.aircraft = JSON.parse(jsonText); jsonError = ''; touch(); session.message = 'Applied. Save to keep it.'; }
 		catch (e) { jsonError = `That isn't valid JSON: ${(e as Error).message}`; }
 	}
 </script>
@@ -428,7 +351,7 @@
 				<div class="flex flex-wrap items-center gap-1">
 					{#if status?.signedIn}
 						<span class="px-2 text-sm text-muted">Signed in as {status.name}</span>
-						<Button variant="ghost" disabled={working} onclick={() => run(async () => { await refresh(); message = 'Reloaded.'; })}>Reload</Button>
+						<Button variant="ghost" disabled={working} onclick={() => session.reload()}>Reload</Button>
 						<Button variant="ghost" onclick={() => (showSettings = true)}>Settings</Button>
 						<Button variant="ghost" onclick={signOut}>Sign out</Button>
 					{/if}
@@ -675,7 +598,7 @@
 							<fieldset class="m-0 flex flex-col gap-1 border-0 p-0">
 								<legend class="label-caps mb-1">Include</legend>
 								{#each overview.drafts as d (d.id)}
-									{@const live = liveEntry(d.registration)}
+									{@const live = session.published(d.registration)}
 									<label class="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg border border-line px-3 py-1.5 has-checked:border-accent has-checked:bg-accent-soft">
 										<input type="checkbox" class="size-5" checked={chosen.includes(d.id)} onchange={(e) => (chosen = e.currentTarget.checked ? [...chosen, d.id] : chosen.filter((x) => x !== d.id))} />
 										<span class="flex-1 text-sm"><strong>{d.registration || d.id}</strong> <span class="text-muted">{live ? 'published now, this updates it' : 'new for pilots'}</span></span>
