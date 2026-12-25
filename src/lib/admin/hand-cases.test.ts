@@ -33,6 +33,18 @@ describe('hand-calculated cases', () => {
 		setExpectedValue(a, c, 'takeoffArm', '0,95');
 		expect(c.expected.takeoffArm).toBe(0.95);
 	});
+	it('refuse "1,960", which could mean 1960 or 1.96, instead of storing 1.96', () => {
+		const a = aircraft('test-dr-style');
+		const c = newHandCase(a, 'Anna', 0);
+		for (const t of ['1,960', '1e5', '0x10']) {
+			setExpectedValue(a, c, 'takeoffMass', t);
+			expect(c.expected.takeoffMass, t).toBeUndefined();
+			setExpectedResult(c, 'takeoff', 'total', t);
+			expect(c.expected.takeoff, t).toEqual({ status: 'ok' });
+		}
+		setExpectedValue(a, c, 'takeoffMass', "1'960");
+		expect(c.expected.takeoffMass).toBe(1960);
+	});
 	it('set and clear expected distances, and "Not checked" removes the phase', () => {
 		const c = newHandCase(aircraft('test-dr-style'), 'Anna', 0);
 		setExpectedResult(c, 'takeoff', 'total', '409');

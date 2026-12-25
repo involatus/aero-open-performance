@@ -208,6 +208,49 @@ describe('publishing', () => {
 		await expect(publish(failing, {}, ADMIN, NOW)).rejects.toThrow('storage down');
 		expect((await latestIndex(s))?.release).toBe(1);
 	});
+	describe('after a publish that failed part-way', () => {
+		const indexDown = (): Storage => ({ ...s, put: async (path, data, o) => { if (path === 'published/index.json') throw new Error('storage down'); return s.put(path, data, o); } });
+		const revise = async (revision: number) => {
+			const { version } = await getDraft(s, 'TEST-KF');
+			await saveDraft(s, 'TEST-KF', { aircraft: { ...raw('test-kitfox-style'), revision }, version }, ADMIN, NOW);
+		};
+		beforeEach(async () => {
+			await publish(s, {}, ADMIN, NOW);
+			await revise(2);
+			await expect(publish(indexDown(), {}, ADMIN, NOW)).rejects.toThrow('storage down');
+		});
+		it('the same publish goes through under the same number, reusing the files left behind', async () => {
+			expect(await publishedFile(s, 'releases/2/TEST-KF.json')).not.toBeNull();
+			const r = await publish(s, {}, ADMIN, NOW);
+			expect(r).toMatchObject({ ok: true, release: 2 });
+			expect((await latestIndex(s))?.release).toBe(2);
+		});
+		it('a changed draft takes the next number, and the file left behind is never replaced', async () => {
+			const left = await publishedFile(s, 'releases/2/TEST-KF.json');
+			await revise(3);
+			const r = await publish(s, {}, ADMIN, NOW);
+			expect(r).toMatchObject({ ok: true, release: 3 });
+			const index = await latestIndex(s);
+			expect(index?.release).toBe(3);
+			expect(index?.aircraft.find((a) => a.registration === 'TEST-KF')?.revision).toBe(3);
+			expect(await publishedFile(s, 'releases/2/TEST-KF.json')).toEqual(left);
+			expect((await listReleases(s)).map((h) => h.release).sort()).toEqual([1, 3]);
+		});
+		it('several failures in a row are all passed', async () => {
+			for (const revision of [3, 4, 5, 6, 7, 8]) {
+				await revise(revision);
+				await expect(publish(indexDown(), {}, ADMIN, NOW)).rejects.toThrow('storage down');
+			}
+			await revise(9);
+			expect(await publish(s, {}, ADMIN, NOW)).toMatchObject({ ok: true, release: 9 });
+		});
+		it('a storage that never accepts a file ends in a refusal, with pilots on the old release', async () => {
+			await revise(3);
+			const never: Storage = { ...s, put: async (path, data, o) => { if (path.startsWith('published/releases/')) throw new AlreadyExists(path); return s.put(path, data, o); }, get: async (path) => (path.startsWith('published/releases/') ? null : s.get(path)) as never };
+			await expect(publish(never, {}, ADMIN, NOW)).rejects.toMatchObject({ status: 409 });
+			expect((await latestIndex(s))?.release).toBe(1);
+		});
+	});
 	it('exposes only published files to the public route', async () => {
 		await publish(s, {}, ADMIN, NOW);
 		expect(await publishedFile(s, 'index.json')).not.toBeNull();

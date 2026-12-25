@@ -18,6 +18,11 @@ describe('typing and pasting table values', () => {
 	it('refuses anything it would have to guess', () => {
 		for (const t of ['abc', '1.2.3', '1,234.5', '12m', '1e5', '--1', '.']) expect(parseCell(t).valid).toBe(false);
 	});
+	it('refuses "1,960" as every typed number in the admin does', () => {
+		for (const t of ['1,960', '-12,000']) expect(parseCell(t)).toEqual({ value: null, valid: false });
+		expect(parseCell('0,960').value).toBe(0.96);
+		expect(parseCell('1,96').value).toBe(1.96);
+	});
 	it('reads Excel paste, including Windows line endings and a trailing line', () => {
 		expect(parsePaste('1\t2\r\n3\t4\r\n')).toEqual([['1', '2'], ['3', '4']]);
 		expect(parsePaste('1\n2')).toEqual([['1'], ['2']]);

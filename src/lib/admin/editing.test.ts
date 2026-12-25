@@ -75,6 +75,64 @@ describe('changing the units pilots see', () => {
 	});
 });
 
+/**
+ * Every number in an aircraft file is either a quantity in the units pilots see, or has no such unit.
+ * A new field must be added to one of these lists, so it can't be left unconverted without anyone deciding so.
+ */
+const CONVERTED: Array<[RegExp, Parameters<typeof factor>[0]]> = [
+	[/^stations\.\*\.(arm|positions\.\*\.arm)$/, 'arm'], [/^stations\.\*\.maxMass$/, 'mass'],
+	[/^tanks\.\*\.arm$/, 'arm'], [/^tanks\.\*\.capacity$/, 'volume'], [/^tanks\.\*\.density$/, 'density'],
+	[/^combinedLimits\.\*\.maxMass$/, 'mass'],
+	[/^(configurations\.\*\.)?massLimits\.max(Takeoff|Landing)\.value$/, 'mass'],
+	[/^(configurations\.\*\.)?envelope\.points\.\*\.mass$/, 'mass'], [/^(configurations\.\*\.)?envelope\.points\.\*\.arm$/, 'arm'],
+	[/^(configurations\.\*\.)?performance\.(takeoff|landing)\.\*\.steps\.\*\.referenceMass$/, 'mass'],
+	[/^configurations\.\*\.weighing\.mass$/, 'mass'], [/^configurations\.\*\.weighing\.moment$/, 'moment'],
+	[/^mac\.(leadingEdgeArm|length)$/, 'arm'],
+	[/^fuelFlow\.value$/, 'volume'], [/^powerSettings\.\*\.fuelFlow$/, 'volume'],
+	[/^handCases\.\*\.input\.loads\.[^.]+\.mass$/, 'mass'], [/^handCases\.\*\.input\.fuel\.[^.]+$/, 'volume'], [/^handCases\.\*\.input\.fuelFlow$/, 'volume'],
+	[/^handCases\.\*\.expected\.(takeoff|landing)Mass$/, 'mass'], [/^handCases\.\*\.expected\.(takeoff|landing)Arm$/, 'arm']
+];
+const UNIT_FREE = [
+	/^revision$/, /^display\./, /^crosswind\.value$/,
+	// A table's axes and outputs carry their own units, which the engine converts from.
+	/^tables\./,
+	/^(configurations\.\*\.)?envelope\.points\.\*\.percentMac$/,
+	/^(configurations\.\*\.)?performance\.(takeoff|landing)\.\*\.assumes\.inputs\.\*\.value$/,
+	/^(configurations\.\*\.)?performance\.(takeoff|landing)\.\*\.steps\.\*\.(exponent|percent|total|value|(headwind|tailwind)\.(percent|perKnots|maxKnots))$/,
+	/^powerSettings\.\*\.(percent|rpm|manifoldPressure)$/,
+	/^handCases\.\*\.input\.(elevation\.value|flightTimeHours|oat|qnh|runwayHeading|windDirection|windSpeed)$/,
+	/^handCases\.\*\.expected\.(takeoff|landing)\.(total|groundRoll)$/
+];
+const numbers = (v: unknown, path = '', out: Array<[string, number]> = []) => {
+	if (typeof v === 'number') out.push([path, v]);
+	else if (Array.isArray(v)) v.forEach((x) => numbers(x, `${path}.*`, out));
+	else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) numbers(x, path ? `${path}.${k}` : k, out);
+	return out;
+};
+
+describe('every number in an aircraft file', () => {
+	it.each(['test-dr-style', 'test-sr22-style', 'test-glastar-style', 'test-kitfox-style'])('%s: is converted by its kind, or is listed as having no unit', (n) => {
+		const original = raw(n);
+		const other: Units = original.units.mass === 'kg' ? US : METRIC;
+		const converted = structuredClone(original);
+		convertAircraft(converted, other);
+		const before = numbers(original), after = numbers(converted);
+		expect(after.map(([path]) => path)).toEqual(before.map(([path]) => path));
+		before.forEach(([path, value], i) => {
+			const kind = CONVERTED.find(([pattern]) => pattern.test(path))?.[1];
+			if (kind) expect(after[i][1], path).toBeCloseTo(value * factor(kind, original.units, other), 6);
+			else if (UNIT_FREE.some((pattern) => pattern.test(path))) expect(after[i][1], path).toBe(value);
+			else expect.fail(`${path} is in neither list: say whether convertAircraft converts it`);
+		});
+	});
+	it('covers a power setting, which the hand cases never reach', () => {
+		const a = raw('test-glastar-style');
+		const flow = a.powerSettings[0].fuelFlow;
+		convertAircraft(a, a.units.volume === 'L' ? US : METRIC);
+		expect(a.powerSettings[0].fuelFlow).not.toBe(flow);
+	});
+});
+
 describe('hand-calculated cases with manual units', () => {
 	it('are compared in the units the person used, so a case worked out in lb never fails on kg rounding', () => {
 		const a = raw('test-glastar-style');

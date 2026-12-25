@@ -1,14 +1,18 @@
 /** Table editing rules, independent of any screen. Cells may be empty while a draft is unfinished. */
+import { parseNumber } from './editing.ts';
+
 export type Cell = number | null;
 
-/** Accepts what people type or paste: "1,5", " 12 ", "1.5". Anything else stays invalid rather than being guessed. */
+/**
+ * Accepts what people type or paste: "1,5", " 12 ", "1.5". Anything else stays invalid rather than being guessed.
+ * The number itself is read by parseNumber, so "1,960" is refused here as everywhere in the admin. A cell is
+ * stricter in one way: it takes no thousands separators at all, as a pasted block gives no chance to look at each one.
+ */
 export function parseCell(text: string): { value: Cell; valid: boolean } {
 	const t = text.trim();
-	if (t === '') return { value: null, valid: true };
-	if (!/^-?\d+(?:[.,]\d+)?$/.test(t)) return { value: null, valid: false };
-	// "1,960" is 1960 in a US manual and 1.96 to a European reader, so it is refused, as parseNumber in editing.ts does.
-	if (/^-?[1-9]\d*,\d{3}$/.test(t)) return { value: null, valid: false };
-	return { value: Number(t.replace(',', '.')), valid: true };
+	if (t !== '' && !/^-?\d+(?:[.,]\d+)?$/.test(t)) return { value: null, valid: false };
+	const p = parseNumber(t);
+	return { value: p.value, valid: p.error === null };
 }
 
 /** Parses a block pasted from Excel or a similar table: tabs between cells, new lines between rows. */
