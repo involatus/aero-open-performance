@@ -6,6 +6,8 @@ export function parseCell(text: string): { value: Cell; valid: boolean } {
 	const t = text.trim();
 	if (t === '') return { value: null, valid: true };
 	if (!/^-?\d+(?:[.,]\d+)?$/.test(t)) return { value: null, valid: false };
+	// "1,960" is 1960 in a US manual and 1.96 to a European reader, so it is refused, as parseNumber in editing.ts does.
+	if (/^-?[1-9]\d*,\d{3}$/.test(t)) return { value: null, valid: false };
 	return { value: Number(t.replace(',', '.')), valid: true };
 }
 

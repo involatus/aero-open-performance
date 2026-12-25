@@ -195,7 +195,9 @@ const QUARTERS = [[0, '0', 'Empty'], [0.25, '¼', 'A quarter'], [0.5, '½', 'Hal
 
 /** A tank's slider: free in whole litres or half gallons, pulled onto a quarter point within 2 % of the capacity. */
 function tankSlider(capacity: number, unit: string): Field['slider'] {
-	const marks = QUARTERS.map(([f, label, spoken]) => ({ value: Number((f * capacity).toFixed(2)), label, spoken: `${spoken}, ${tenths(f * capacity)} ${unit}` }));
+	// Rounded down, so Full never lands just above a converted capacity such as 94.6352946. The small addition keeps
+	// 65.6 from becoming 65.59, as 65.6 × 100 is 6559.999… in floating point.
+	const marks = QUARTERS.map(([f, label, spoken]) => ({ value: Math.floor(f * capacity * 100 + 1e-6) / 100, label, spoken: `${spoken}, ${tenths(f * capacity)} ${unit}` }));
 	return { max: capacity, step: unit === 'USgal' ? 0.5 : 1, snaps: marks.map((m) => m.value), zone: capacity * 0.02, marks };
 }
 
@@ -303,6 +305,21 @@ export function choosePowerSetting(a: Aircraft, calc: Calculation, id: string | 
 	applyAircraftData(a, calc);
 }
 
+/**
+ * Switches the elevation unit. An elevation the pilot typed keeps its number, as the switch says which unit it was
+ * typed in. One from the airfield list or a previous flight is converted, so it still is that airfield's elevation.
+ */
+export function setElevationUnit(calc: Calculation, unit: 'm' | 'ft') {
+	if (calc.elevationUnit === unit) return;
+	for (const place of ['departure', 'landing'] as const) {
+		const key = keyAt(place, 'elev'), value = parse(calc.values[key]);
+		if (value === null || (calc.status[key] !== 'pre' && calc.status[key] !== 'ok')) continue;
+		calc.values[key] = String(Math.round(unit === 'ft' ? value / M_PER_FT : value * M_PER_FT));
+		delete calc.changed[key];
+	}
+	calc.elevationUnit = unit;
+}
+
 /** A Prefilled Value waits for the pilot's confirmation. Anything the pilot typed is never replaced. */
 export function prefill(calc: Calculation, key: string, value: string, source: string) {
 	if (calc.status[key] === 'pilot') return;
@@ -362,6 +379,21 @@ export function applyAirfield(calc: Calculation, airfield: Airfield, date: strin
 	if (airfield.elevationFt !== null) {
 		const value = calc.elevationUnit === 'ft' ? airfield.elevationFt : Math.round(airfield.elevationFt * M_PER_FT);
 		prefill(calc, k('elev'), String(value), source);
+	}
+	// What the airfield chosen before filled in goes with it. Anything the pilot typed stays.
+	const before = airfieldAt(calc, place);
+	if (before && before.ident !== airfield.ident) {
+		if (calc.values[k('place')] === `${before.ident} ${before.name}`) delete calc.values[k('place')];
+		if (calc.values[k('station')] === before.ident) delete calc.values[k('station')];
+		// Its elevation too, when the new airfield has none in the list to take its place.
+		const elev = k('elev');
+		if (airfield.elevationFt === null && calc.status[elev] !== 'pilot' && (calc.sources[elev]?.startsWith(`airfield list ${before.ident},`) || calc.sources[elev]?.startsWith('previous flight'))) {
+			delete calc.values[elev]; delete calc.status[elev]; delete calc.sources[elev]; delete calc.changed[elev];
+		}
+		const rwy = k('rwy');
+		if (calc.status[rwy] !== 'pilot' && calc.sources[rwy]?.startsWith(`airfield list ${before.ident},`)) {
+			delete calc.values[rwy]; delete calc.status[rwy]; delete calc.sources[rwy]; delete calc.changed[rwy];
+		}
 	}
 	if (!calc.values[k('place')]) calc.values[k('place')] = `${airfield.ident} ${airfield.name}`;
 	if (!calc.values[k('station')]) calc.values[k('station')] = airfield.ident;

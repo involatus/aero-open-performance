@@ -109,12 +109,13 @@
 	function chooseAirfield(a: Airfield) {
 		airfieldFound = a; airfieldMatches = []; airfieldQuery = a.ident;
 		applyAirfield(calc, a, airfieldDate, place);
-		autoWeather(a, '');
+		// Replaces a fetch still running for the airfield chosen before, so its METAR can't land here.
+		autoWeather(a, '', true);
 	}
 	/** The field's own METAR, or the nearest station's when it has none. */
-	async function autoWeather(a: Airfield, note: string) {
+	async function autoWeather(a: Airfield, note: string, replace = false) {
 		weatherNote = '';
-		if (await loadWeather({ lat: a.lat, lon: a.lon })) weatherNote = note;
+		if (await loadWeather({ lat: a.lat, lon: a.lon }, replace)) weatherNote = note;
 	}
 	function chooseRunway(designator: string) {
 		const end = airfieldFound?.runways.find((r) => r.designator === designator);
@@ -124,12 +125,15 @@
 		setWindChoice(calc, place, id);
 	}
 
-	async function loadWeather(query: WeatherQuery): Promise<boolean> {
-		if (weatherBusy) return false;
-		const target = calc;
+	let weatherRequest = 0;
+	/** `replace`: this request takes over from one still running, whose answer is then dropped. */
+	async function loadWeather(query: WeatherQuery, replace = false): Promise<boolean> {
+		if (weatherBusy && !replace) return false;
+		const target = calc, request = ++weatherRequest;
 		weatherBusy = true; weatherMessage = '';
 		closePad();
 		const result = await lookUpWeather(query);
+		if (request !== weatherRequest) return false;
 		// The chosen airfield's variation turns the METAR's true wind magnetic, like its runways and ATIS.
 		const field = airfieldFound && chosen?.ident === airfieldFound.ident ? airfieldFound : null;
 		if (result.ok) { now = Date.now(); applyWeather(target, result.report, now, place, field ? fieldVariation : null); } else weatherMessage = result.message;
@@ -143,10 +147,12 @@
 		const from = nearestFrom(place, airfieldFound && chosen?.ident === airfieldFound.ident ? airfieldFound : null, !!navigator.geolocation);
 		if (from.from === 'airfield') { loadWeather({ lat: from.lat, lon: from.lon }); return; }
 		if (from.from === 'none') { weatherMessage = from.message; return; }
+		// Waiting for the position counts as a request, so an airfield chosen meanwhile takes over from it too.
+		const request = ++weatherRequest;
 		weatherBusy = true;
 		navigator.geolocation.getCurrentPosition(
-			(p) => { weatherBusy = false; loadWeather({ lat: p.coords.latitude, lon: p.coords.longitude }); },
-			() => { weatherBusy = false; weatherMessage = 'Location isn\'t available. Enter a station code instead.'; },
+			(p) => { if (request !== weatherRequest) return; weatherBusy = false; loadWeather({ lat: p.coords.latitude, lon: p.coords.longitude }); },
+			() => { if (request !== weatherRequest) return; weatherBusy = false; weatherMessage = 'Location isn\'t available. Enter a station code instead.'; },
 			{ timeout: 10000, maximumAge: 300000 }
 		);
 	}

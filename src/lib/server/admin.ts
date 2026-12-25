@@ -108,10 +108,17 @@ export async function publish(s: Storage, request: { notes?: string; withdraw?: 
 		const all = (await s.list('drafts/')).map((path) => path.slice('drafts/'.length, -'.json'.length));
 		if (all.some((name) => !request.include!.includes(name))) return { ok: false as const, problems: ['The Operator rules changed. Publish all aircraft together, so each one is checked with the new rules.'] };
 	}
-	const release = nextReleaseNumber(previousIndex);
-	const built = await buildRelease({ drafts, previous: previousIndex, release, profile: settings, notes: request?.notes, withdraw: request?.withdraw, carryOver: true, now });
+	// A publish that failed part-way leaves files under its number that no index names. A file that is the same is
+	// reused; a different one is never replaced, as another publish may be about to name it, so the next number is taken.
+	let release = nextReleaseNumber(previousIndex);
+	let built = await buildRelease({ drafts, previous: previousIndex, release, profile: settings, notes: request?.notes, withdraw: request?.withdraw, carryOver: true, now });
+	for (let attempt = 0; built.ok && !(await writeReleaseFiles(s, built.files)); attempt++) {
+		// Each number left behind is passed once, so this ends; the limit only guards against a storage that never accepts.
+		if (attempt >= 49) throw new AdminError(409, 'Someone else published at the same time. Nothing changed for pilots. Try again.');
+		release++;
+		built = await buildRelease({ drafts, previous: previousIndex, release, profile: settings, notes: request?.notes, withdraw: request?.withdraw, carryOver: true, now });
+	}
 	if (!built.ok) return built;
-	for (const file of built.files) await s.put(`published/${file.path}`, file.data, { ifVersion: null });
 	try {
 		await s.put(INDEX, built.index, { ifVersion: previous?.version ?? null });
 	} catch (error) {
@@ -120,6 +127,20 @@ export async function publish(s: Storage, request: { notes?: string; withdraw?: 
 	}
 	await s.put(`history/${release}.json`, { release, publishedBy: admin, published: built.index.published, changes: built.changes, notes: built.index.notes ?? null });
 	return { ok: true as const, release, changes: built.changes, index: built.index };
+}
+
+/** False when a different file already has one of the paths. */
+async function writeReleaseFiles(s: Storage, files: Array<{ path: string; data: unknown }>): Promise<boolean> {
+	for (const file of files) {
+		try {
+			await s.put(`published/${file.path}`, file.data, { ifVersion: null });
+		} catch (error) {
+			if (!(error instanceof AlreadyExists)) throw error;
+			const existing = await s.get(`published/${file.path}`);
+			if (!existing || (await sha256(existing.data)) !== (await sha256(file.data))) return false;
+		}
+	}
+	return true;
 }
 
 export async function listReleases(s: Storage) {

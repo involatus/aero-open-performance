@@ -60,10 +60,19 @@
 		for (const name of Object.keys(table.outputs)) table.outputs[name] = reshape(table.outputs[name], lengths);
 		onchange();
 	}
-	function setAxisValues(axis: Axis, text: string) {
-		const values = text.split(/[\s;]+/).map((t) => parseCell(t)).filter((p) => p.valid && p.value !== null).map((p) => p.value as number);
-		if (!values.length) return;
+	function setAxisValues(axis: Axis, input: HTMLInputElement) {
+		// A comma followed by a space separates values too. One value that can't be read changes nothing: dropping it would shorten the table.
+		const parts = input.value.split(/,\s+|[\s;]+/).filter(Boolean);
+		const unread = parts.find((t) => !parseCell(t).valid);
+		// The box keeps what was typed, so it says that the table didn't take it.
+		input.setCustomValidity(unread === undefined ? '' : `"${unread}" can't be read as a number, so the values are unchanged. Write values such as 0 1000 2000, without thousands separators.`);
+		input.setAttribute('aria-invalid', String(unread !== undefined));
+		if (unread !== undefined) { input.reportValidity(); return; }
+		const values = parts.map((t) => parseCell(t).value).filter((v): v is number => v !== null);
+		if (!values.length) { input.value = axis.values.join(' '); return; }
 		axis.values = values;
+		// Shown as stored, also when the same values were typed another way.
+		input.value = values.join(' ');
 		reshapeAll();
 	}
 	/** Adds the next value at the same step as the last two, such as 6000 after 2000 and 4000. */
@@ -151,7 +160,7 @@
 					<label class="adm-field">Axis name<input class="adm" bind:value={axis.name} oninput={onchange} /></label>
 					<label class="adm-field">Uses<select class="adm" bind:value={axis.input} onchange={onchange}>{#each INPUTS as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></label>
 					<label class="adm-field">Unit<input class="adm" bind:value={axis.unit} oninput={onchange} placeholder="m, ft, C, F, kg, lb" /></label>
-					<label class="adm-field">Values, rising<input class="adm" value={axis.values.join(' ')} onchange={(e) => setAxisValues(axis, e.currentTarget.value)} aria-label={`${axis.name} values`} /></label>
+					<label class="adm-field">Values, rising<input class="adm" value={axis.values.join(' ')} onchange={(e) => setAxisValues(axis, e.currentTarget)} aria-label={`${axis.name} values`} /></label>
 					<label class="adm-field">Below the table<select class="adm" bind:value={axis.below} onchange={onchange}>{#each RULES as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></label>
 					<label class="adm-field">Above the table<select class="adm" bind:value={axis.above} onchange={onchange}>{#each RULES as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></label>
 					{#if table.axes.length > 1}<div class="col-span-2 md:col-span-6"><button type="button" class="small" onclick={() => removeAxis(i)}>Remove this axis</button></div>{/if}

@@ -24,7 +24,7 @@
 	import { describeChanges, isStale, STALE_DAYS } from '#lib/data/release.ts';
 	import {
 		STEP_NAMES, applyKey, applyQuick, canReport, confirmValue, fieldsFor, newCalculation, nextFlight,
-		matchConditions, performanceOf, setByPilot, stepOfLimit, tabLabels, toDoList, toInput, type Calculation as Calc, type Field, type ToDo
+		matchConditions, performanceOf, setByPilot, setElevationUnit, stepOfLimit, tabLabels, toDoList, toInput, type Calculation as Calc, type Field, type ToDo
 	} from '#lib/app/calculation.ts';
 	import { calculate } from '#lib/engine/index.ts';
 	import { renderPdf } from '#lib/report/pdf.ts';
@@ -247,7 +247,7 @@
 		onquick={(op) => quick(field, op)}
 		onslide={(v) => setByPilot(calc!, field.key, String(v))}
 		onconfirm={() => confirmValue(calc!, field.key)}
-		onunit={(u) => (calc!.elevationUnit = u as 'm' | 'ft')}
+		onunit={(u) => setElevationUnit(calc!, u as 'm' | 'ft')}
 	/>
 {/snippet}
 

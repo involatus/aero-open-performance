@@ -61,7 +61,10 @@ export class AppState {
 	private async getJson(file: string) {
 		// Data published through the admin GUI comes first, then any data bundled with this copy of the app.
 		for (const base of [PUBLISHED, BASE]) {
-			const response = await this.device.fetch(`${base}/${file}`, { cache: 'no-store', signal: AbortSignal.timeout(20000) });
+			// Each part is encoded, as a file name such as D%20EABC.json is decoded once by the server.
+			const response = await this.device.fetch(`${base}/${file.split('/').map(encodeURIComponent).join('/')}`, { cache: 'no-store', signal: AbortSignal.timeout(20000) });
+			// A server fault is not "nothing published here": falling back would offer the bundled data in place of the Operator's.
+			if (response.status >= 500) throw new ReleaseError(`Could not download ${file}`);
 			if (!response.ok) continue;
 			const data = await response.json();
 			if (data !== null) return data;
