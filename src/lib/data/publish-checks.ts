@@ -197,3 +197,10 @@ export function publishChecks(data: unknown, rules?: OperatorRules): CheckResult
 	const { problems, unusual, aircraft } = checkList(data, rules);
 	return { problems, unusual, aircraft };
 }
+
+/** A section of the editor is red while a check it fixes fails, green once they pass, and grey when nothing checks it yet. */
+export function sectionStatus(checks: Check[] | undefined, section: string): Check['status'] | 'none' {
+	const own = checks?.filter((c) => c.section === section) ?? [];
+	if (!own.length) return 'none';
+	return own.some((c) => c.status === 'fail') ? 'fail' : own.some((c) => c.status === 'blocked') ? 'blocked' : 'pass';
+}

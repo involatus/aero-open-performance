@@ -1,11 +1,13 @@
 /** The web app manifest. A server route, so a club with a logo gets its own icons. */
 import { json } from '@sveltejs/kit';
 import { manifestIcons } from '#lib/server/club-brand.ts';
+import { storageFromEnv } from '#lib/server/storage/from-env.ts';
 import type { RequestHandler } from './$types';
 
 export const prerender = false;
 
 export const GET: RequestHandler = async ({ fetch }) => {
+	const { icons, cacheControl } = await manifestIcons(fetch, await storageFromEnv());
 	const manifest = {
 		id: '/',
 		name: 'Aero Open Performance',
@@ -17,7 +19,7 @@ export const GET: RequestHandler = async ({ fetch }) => {
 		display: 'standalone',
 		background_color: '#14263a',
 		theme_color: '#14263a',
-		icons: await manifestIcons(fetch),
+		icons,
 		shortcuts: [
 			{
 				name: 'New calculation',
@@ -34,5 +36,5 @@ export const GET: RequestHandler = async ({ fetch }) => {
 			}
 		]
 	};
-	return json(manifest, { headers: { 'content-type': 'application/manifest+json', 'cache-control': 'public, max-age=3600' } });
+	return json(manifest, { headers: { 'content-type': 'application/manifest+json', 'cache-control': cacheControl } });
 };

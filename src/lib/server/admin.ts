@@ -108,17 +108,9 @@ export async function publish(s: Storage, request: { notes?: string; withdraw?: 
 		const all = (await s.list('drafts/')).map((path) => path.slice('drafts/'.length, -'.json'.length));
 		if (all.some((name) => !request.include!.includes(name))) return { ok: false as const, problems: ['The Operator rules changed. Publish all aircraft together, so each one is checked with the new rules.'] };
 	}
-	// A publish that failed part-way leaves files under its number that no index names. A file that is the same is
-	// reused; a different one is never replaced, as another publish may be about to name it, so the next number is taken.
-	const build = (release: number) => buildRelease({ drafts, previous: previousIndex, release, profile: settings, notes: request?.notes, withdraw: request?.withdraw, carryOver: true, now });
-	let release = nextReleaseNumber(previousIndex);
-	let built = await build(release);
-	for (let attempt = 0; built.ok && !(await writeReleaseFiles(s, built.files)); attempt++) {
-		// Each number left behind is passed once, so this ends; the limit only guards against a storage that never accepts.
-		if (attempt >= 49) throw new AdminError(409, 'Someone else published at the same time. Nothing changed for pilots. Try again.');
-		built = await build(++release);
-	}
-	if (!built.ok) return built;
+	const written = await writeRelease(s, nextReleaseNumber(previousIndex), (release) => buildRelease({ drafts, previous: previousIndex, release, profile: settings, notes: request?.notes, withdraw: request?.withdraw, carryOver: true, now }));
+	if (!written.ok) return written;
+	const { release, built } = written;
 	try {
 		await s.put(INDEX, built.index, { ifVersion: previous?.version ?? null });
 	} catch (error) {
@@ -127,6 +119,24 @@ export async function publish(s: Storage, request: { notes?: string; withdraw?: 
 	}
 	await s.put(`history/${release}.json`, { release, publishedBy: admin, published: built.index.published, changes: built.changes, notes: built.index.notes ?? null });
 	return { ok: true as const, release, changes: built.changes, index: built.index };
+}
+
+type Built = Awaited<ReturnType<typeof buildRelease>>;
+
+/**
+ * Writes a release's aircraft files under the first number that is free for them, and says which number that was.
+ * A publish that failed part-way leaves files under its number that no index names. A file that is the same is
+ * reused; a different one is never replaced, as another publish may be about to name it, so the next number is taken.
+ * The index is not written here: until it is, pilots stay on the previous release.
+ */
+async function writeRelease(s: Storage, first: number, build: (release: number) => Promise<Built>): Promise<{ ok: true; release: number; built: Extract<Built, { ok: true }> } | Extract<Built, { ok: false }>> {
+	// Each number left behind is passed once, so this ends; the limit only guards against a storage that never accepts.
+	for (let release = first; release < first + 50; release++) {
+		const built = await build(release);
+		if (!built.ok) return built;
+		if (await writeReleaseFiles(s, built.files)) return { ok: true, release, built };
+	}
+	throw new AdminError(409, 'Someone else published at the same time. Nothing changed for pilots. Try again.');
 }
 
 /** False when a different file already has one of the paths. */

@@ -1,4 +1,5 @@
 /** Table editing rules, independent of any screen. Cells may be empty while a draft is unfinished. */
+import type { Aircraft, Axis } from '../aircraft/schema.ts';
 import { parseNumber } from './editing.ts';
 
 export type Cell = number | null;
@@ -106,3 +107,12 @@ export const NEW_AIRCRAFT = (registration: string) => ({
 	configurations: [{ id: 'standard', label: 'Standard', weighing: { mass: 0, moment: 0, date: '', source: 'manual' } }],
 	handCases: []
 });
+
+/** A table as it starts in the editor: altitude by temperature, two values each, one blank output to fill in. */
+export function newTable(source: string): Aircraft['tables'][string] {
+	const axes: Axis[] = [
+		{ name: 'Altitude', input: 'pressureAltitude', unit: 'ft', values: [0, 2000], below: 'none', above: 'none' },
+		{ name: 'Temperature', input: 'temperature', unit: 'C', values: [0, 20], below: 'none', above: 'none' }
+	];
+	return { axes, outputs: { total: emptyCells([2, 2]) }, source } as Aircraft['tables'][string];
+}

@@ -1,25 +1,17 @@
-/** Published aircraft data for pilots' devices. Falls through to the app's bundled data when nothing is published here. */
+/** Published aircraft data for pilots' devices. The published-data module decides what there is; this only adapts HTTP. */
 import { storageFromEnv } from '#lib/server/storage/from-env.ts';
-import { publishedFile } from '#lib/server/admin.ts';
+import { readPublished } from '#lib/server/published.ts';
 import type { RequestHandler } from './$types';
 
 export const prerender = false;
 
+const answer = (body: unknown, cache: string, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': cache } });
+
 export const GET: RequestHandler = async ({ params }) => {
-	const storage = await storageFromEnv();
-	// "Nothing published here" is a normal answer, not an error, so the app can fall back quietly.
-	const notFound = () => new Response('null', { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
-	if (!storage) return notFound();
-	let file;
-	try {
-		file = await publishedFile(storage, params.path);
-	} catch (error) {
-		// A storage fault is not "nothing published": answering so would send devices on to the bundled data.
-		console.error('Published data could not be read', params.path, error);
-		return new Response(JSON.stringify({ error: 'unavailable' }), { status: 503, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
-	}
-	if (!file) return notFound();
-	// Release files never change. The index must always be fresh.
-	const cache = params.path === 'index.json' ? 'no-store' : 'public, max-age=31536000, immutable';
-	return new Response(JSON.stringify(file.data), { headers: { 'content-type': 'application/json', 'cache-control': cache } });
+	const published = await readPublished(await storageFromEnv(), params.path);
+	// "Nothing published here" is a normal answer, not an error, so the app can fall back quietly to its bundled data.
+	if (published.kind === 'nothing') return answer(null, 'no-store');
+	// A storage fault is not that: the app must keep what it has and try again.
+	if (published.kind === 'unavailable') return answer({ error: 'unavailable' }, 'no-store', 503);
+	return answer(published.data, published.immutable ? 'public, max-age=31536000, immutable' : 'no-store');
 };

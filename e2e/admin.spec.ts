@@ -15,7 +15,7 @@ async function api(page: Page, action: string, body = {}) {
 	return (await page.request.post('/api/admin', { data: { action, ...body } })).json();
 }
 async function importAircraft(page: Page, data: unknown, name = 'aircraft.json') {
-	await page.locator('input[type=file]').setInputFiles({ name, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)) });
+	await page.getByLabel('Import a JSON file').setInputFiles({ name, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)) });
 }
 
 test.beforeEach(async ({ page }) => {

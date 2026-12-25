@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { logoAspect } from '../data/logo.ts';
 import { SPLASH_IMAGES } from '../splash-screens.ts';
 import { brandImage, clubSplash, manifestIcons } from './club-brand.ts';
+import { readPublished, readPublishedIndex } from './published.ts';
+import { memoryStorage, type Storage } from './storage/index.ts';
 
 const svg = (fill: string) => `data:image/svg+xml;base64,${btoa(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 100"><rect width="300" height="100" fill="${fill}"/></svg>`)}`;
 const LIGHT = svg('#e30613'), DARK = svg('#ffffff');
@@ -41,7 +43,7 @@ describe('club icon, white band', () => {
 		expect(await pixel(icon, 40, 342)).toBe('#ffffff');
 	});
 	it('draws every icon the manifest names, at its size', async () => {
-		const icons = await manifestIcons(data({ light: LIGHT }));
+		const { icons } = await manifestIcons(data({ light: LIGHT }));
 		for (const icon of icons.filter((i) => i.src.startsWith('/brand/'))) {
 			const file = icon.src.slice('/brand/'.length).split('?')[0];
 			expect(pngSize((await png(file, { light: LIGHT })).png).join('x')).toBe(icon.sizes);
@@ -94,7 +96,7 @@ describe('serving them', () => {
 		for (const file of ['splash-99999x99999.png', '../secret', 'icon-monochrome-512.png']) expect(await brandImage(file, null, data({ light: LIGHT }))).toEqual({ kind: 'not-found' });
 	});
 	it('names the club icons in the manifest with the logo\'s key, which may then be kept for a year', async () => {
-		const icons = await manifestIcons(data({ light: LIGHT }));
+		const { icons } = await manifestIcons(data({ light: LIGHT }));
 		const src = icons.find((i) => i.purpose === 'any')!.src;
 		expect(src).toMatch(/^\/brand\/icon-192\.png\?v=[0-9a-f]{12}$/);
 		expect(icons.find((i) => i.purpose === 'monochrome')!.src).toBe('/icons/icon-monochrome-512.png');
@@ -105,6 +107,56 @@ describe('serving them', () => {
 		expect((await png('icon-192.png', { light: LIGHT, dark: DARK }, version)).cacheControl).toBe('public, max-age=3600');
 	});
 	it('names the plain icons when the data has no logo', async () => {
-		expect((await manifestIcons(data())).map((i) => i.src)).toEqual(['/icons/icon-192.png', '/icons/icon-512.png', '/icons/icon-maskable-192.png', '/icons/icon-maskable-512.png', '/icons/icon-monochrome-512.png']);
+		expect((await manifestIcons(data())).icons.map((i) => i.src)).toEqual(['/icons/icon-192.png', '/icons/icon-512.png', '/icons/icon-maskable-192.png', '/icons/icon-maskable-512.png', '/icons/icon-monochrome-512.png']);
+	});
+});
+
+describe('with data published in the admin area', () => {
+	const index = (logo?: { light: string }) => ({ formatVersion: '0.6.0', operator: 'Club', release: 2, published: '2026-11-16T00:00:00Z', ...(logo ? { logo } : {}), aircraft: [] });
+	const published = async (logo?: { light: string }) => {
+		const s = memoryStorage();
+		await s.put('published/index.json', index(logo));
+		await s.put('published/releases/2/HB-ABC.json', { registration: 'HB-ABC' });
+		return s;
+	};
+	const down = (): Storage => ({ ...memoryStorage(), get: async () => { throw new Error('storage down'); } });
+	/** Bundled data with another logo, which must never stand in for the published one. */
+	const bundled = data({ light: DARK });
+	const never = (async () => { throw new Error('the bundled data was asked'); }) as unknown as typeof fetch;
+
+	it('tells a file, nothing published, and a storage that can\'t be read apart', async () => {
+		const s = await published();
+		expect(await readPublished(s, 'index.json')).toMatchObject({ kind: 'file', immutable: false });
+		expect(await readPublished(s, 'releases/2/HB-ABC.json')).toEqual({ kind: 'file', data: { registration: 'HB-ABC' }, immutable: true });
+		expect(await readPublished(s, 'releases/2/HB-XYZ.json')).toEqual({ kind: 'nothing' });
+		expect(await readPublished(s, '../settings.json')).toEqual({ kind: 'nothing' });
+		expect(await readPublished(null, 'index.json')).toEqual({ kind: 'nothing' });
+		expect(await readPublished(memoryStorage(), 'index.json')).toEqual({ kind: 'nothing' });
+		expect(await readPublished(down(), 'index.json')).toEqual({ kind: 'unavailable' });
+		// A path that is never read can't fail.
+		expect(await readPublished(down(), '../settings.json')).toEqual({ kind: 'nothing' });
+	});
+	it('takes an index it can\'t understand as unavailable, not as nothing published', async () => {
+		const s = memoryStorage();
+		await s.put('published/index.json', { release: 'two' });
+		expect(await readPublishedIndex(s)).toEqual({ kind: 'unavailable' });
+	});
+	it('draws the published logo, not the bundled one', async () => {
+		const answer = await brandImage('icon-512.png', null, never, await published({ light: LIGHT }));
+		if (answer.kind !== 'image') throw new Error(answer.kind);
+		expect(await pixel(answer.png, 256, 342)).toBe('#e30613');
+		expect((await manifestIcons(never, await published({ light: LIGHT }))).icons[0].src).toMatch(/^\/brand\/icon-192\.png\?v=/);
+	});
+	it('uses the bundled data only when nothing is published', async () => {
+		expect((await brandImage('icon-512.png', null, bundled, memoryStorage())).kind).toBe('image');
+		expect(await brandImage('icon-512.png', null, never, await published())).toEqual({ kind: 'redirect', to: '/icons/icon-512.png' });
+	});
+	it('while the storage can\'t be read, sends devices to the plain files uncached, so they ask again', async () => {
+		expect(await brandImage('icon-512.png', null, never, down())).toEqual({ kind: 'redirect', to: '/icons/icon-512.png', cacheControl: 'no-store' });
+		expect(await brandImage('splash-1170x2532.png', 'abc', never, down())).toEqual({ kind: 'redirect', to: '/splash/splash-1170x2532.png', cacheControl: 'no-store' });
+		const manifest = await manifestIcons(never, down());
+		expect(manifest.cacheControl).toBe('no-store');
+		expect(manifest.icons[0].src).toBe('/icons/icon-192.png');
+		expect((await manifestIcons(bundled)).cacheControl).toBe('public, max-age=3600');
 	});
 });

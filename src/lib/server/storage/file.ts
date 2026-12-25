@@ -13,7 +13,13 @@ export function fileStorage(root: string): Storage {
 		if (p !== base && !p.startsWith(base + sep)) throw new Error('Path is outside the storage folder');
 		return p;
 	};
-	const read = (path: string) => { try { return readFileSync(full(path), 'utf8'); } catch { return null; } };
+	// Only a file that isn't there reads as absent. Any other fault, such as no permission, is a fault to the caller.
+	const read = (path: string) => {
+		try { return readFileSync(full(path), 'utf8'); } catch (error) {
+			if (['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')) return null;
+			throw error;
+		}
+	};
 	const walk = (dir: string): string[] => {
 		try {
 			return readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]));
