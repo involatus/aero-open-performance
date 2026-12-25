@@ -6,6 +6,7 @@
 	import Icon from '../ui/Icon.svelte';
 	import OperatorLogo from '../ui/OperatorLogo.svelte';
 	import type { OperatorLogo as Logo } from '#lib/data/logo.ts';
+	import { APP_VERSION, releaseNotes } from '#lib/version.ts';
 
 	let { aircraft, canCancel, dataLine, operator, logo, checking, busy, latest, version, onchoose, oncancel, oncheck }: {
 		aircraft: Aircraft[]; canCancel: boolean; dataLine: string; checking: boolean; busy: boolean;
@@ -41,5 +42,5 @@
 		{#if latest}<p class="font-semibold text-good" role="status">This is the latest data.</p>{/if}
 		<div><Button disabled={busy} onclick={oncheck}>{checking ? 'Checking' : 'Check for new data'}</Button></div>
 	</Card>
-	<p class="text-[13px] text-muted">Version {version}. <a href={resolve('/device-test')}>Device test</a>. <a href={resolve('/admin')}>Admin</a></p>
+	<p class="text-[13px] text-muted">Version {version}. <a href={releaseNotes(APP_VERSION)} target="_blank" rel="noreferrer">What's new</a>. <a href={resolve('/device-test')}>Device test</a>. <a href={resolve('/admin')}>Admin</a></p>
 </div>

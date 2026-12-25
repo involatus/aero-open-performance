@@ -106,7 +106,7 @@ One standard PDF in English: a one-page summary, then the working and footer on 
 3. **Conditions,** for each airfield, with the raw METAR. Each value's source is a mark beside it, explained once under the table; values the pilot entered are unmarked.
 4. **Mass and balance,** with each tank's fuel on its row, the Burn Plan with flight time and fuel flow on one line, limit results and CG chart.
 5. **Working,** with table values and manual sources, starting on page 2 so page 1 is the summary.
-6. **Footer:** Report ID, tool version, Data Release, aircraft revision, last data check, confirmed notes, and the statement that the pilot in command is responsible for verifying the results.
+6. **Footer:** Report ID, app version with its commit, Data Release, aircraft revision, last data check, confirmed notes, and the statement that the pilot in command is responsible for verifying the results.
 
 A Report needs the pilot's name, every Prefilled Value and note confirmed, and no exceeded limit. An exceeded limit blocks it, with no setting to change that. A "no data" result doesn't block it, and the Report says so. The name is for traceability and isn't a signature.
 

@@ -56,7 +56,7 @@
 			<span class="text-[17px] font-semibold text-amber">{r.reason ?? statusWord(r.status)}</span>
 		{/if}
 		{#if runway?.lengthM && (first || calc.landingElsewhere)}
-			<span class="text-[13px] text-ink-2">Runway {runway.designator} · <span class="num">{thousands(runway.lengthM)} m ({thousands(Math.round(runway.lengthM / 0.3048))} ft)</span> available</span>
+			<span class="text-[13px] text-ink-2">Runway {runway.designator} length · <span class="num">{thousands(runway.lengthM)} m ({thousands(Math.round(runway.lengthM / 0.3048))} ft)</span> <InfoTip label="About the runway length">The physical length from OurAirports. The distance available can be shorter, such as with a displaced threshold or obstacles: check {!calc.landingElsewhere ? 'TODA and LDA' : first ? 'TODA' : 'LDA'} in the AIP or VFR manual.</InfoTip></span>
 		{/if}
 	</div>
 {/snippet}

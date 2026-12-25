@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { version } from '$app/env';
+	import { APP_BUILD as version } from '#lib/version.ts';
 	import { resolve } from '$app/paths';
 	import { createTestPdf } from '#lib/test-pdf.ts';
 

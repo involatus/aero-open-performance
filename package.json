@@ -1,6 +1,6 @@
 {
   "name": "aero-open-performance",
-  "version": "0.3.1",
+  "version": "2026.12.0",
   "private": true,
   "description": "Open-source mass and balance and performance PWA for piston aircraft.",
   "license": "Apache-2.0",
@@ -19,6 +19,7 @@
     "data": "node --no-warnings tools/data/cli.ts",
     "data:demo": "rm -rf static/data && node --no-warnings tools/data/cli.ts publish --source aircraft-examples --out static/data --release 1 --operator \"Demo data\" --notes \"Fictional demo aircraft with invented data.\"",
     "airports": "node --no-warnings scripts/airports.ts",
+    "release": "node --no-warnings scripts/release.ts",
     "brand": "node --no-warnings scripts/brand.ts"
   },
   "devDependencies": {

@@ -22,6 +22,8 @@ npm run build
 npm run preview
 ```
 
+Versions are calendar based, such as `2026.12.0`. See [docs/RELEASING.md](docs/RELEASING.md) for publishing one.
+
 ## Set up a copy for a club
 
 Each club gets its own Vercel project and its own storage, all built from this repository. The club doesn't need a Git or Vercel account.

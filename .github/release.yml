@@ -1,0 +1,11 @@
+# Groups merged pull requests in the generated release notes. Renovate sets these labels.
+changelog:
+  categories:
+    - title: Security
+      labels: [security]
+    - title: Changes
+      labels: ['*']
+      exclude:
+        labels: [dependencies]
+    - title: Dependencies
+      labels: [dependencies]

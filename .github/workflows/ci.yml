@@ -23,3 +23,27 @@ jobs:
       - run: npm run verify:reference
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+
+  # A new version in package.json on main becomes a tag and a GitHub release, once the checks above pass.
+  release:
+    needs: verify
+    # Forks run this workflow too, but only this repository publishes releases.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'involatus/aero-open-performance'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: release
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Publish the release if this version has no tag yet
+        run: |
+          version="$(jq -r .version package.json)"
+          if git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then
+            echo "v$version is already released."
+            exit 0
+          fi
+          gh release create "v$version" --target "$GITHUB_SHA" --title "$version" --generate-notes
